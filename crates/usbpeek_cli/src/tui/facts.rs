@@ -1,9 +1,9 @@
 //! The right side: everything about one device, in groups that open and close.
 
-use crate::show::{is_header, summary};
+use crate::show::{answers, is_header, summary};
 use crate::source::title;
 use std::collections::BTreeMap;
-use usbpeek::types::{Block, Detail, Hex, Interface};
+use usbpeek::types::{Asked, Block, Detail, Hex, Interface};
 
 const BYTES_PER_LINE: usize = 16;
 
@@ -51,6 +51,9 @@ pub(super) fn facts(detail: &Detail, folds: &Folds, with_bytes: bool) -> Vec<Fac
             list.items(&report.items, 1);
         }
     }
+    if let Some(asked) = &detail.asked {
+        list.asked(asked);
+    }
     list.facts
 }
 
@@ -66,6 +69,10 @@ pub(super) fn keys(detail: &Detail) -> Vec<String> {
     let mut out: Vec<_> = detail.reports.iter().map(|r| format!("report{}", r.interface)).collect();
     walk(&detail.descriptors, "descriptors", &mut out);
     walk(&detail.bos, "bos", &mut out);
+    if let Some(asked) = &detail.asked {
+        walk(&asked.descriptors, "asked", &mut out);
+        walk(&asked.microsoft_os, "windows", &mut out);
+    }
     out
 }
 
@@ -97,6 +104,21 @@ impl List<'_> {
     fn plain(&mut self, label: &str, value: &str, depth: usize) {
         let (label, value) = (label.to_owned(), value.to_owned());
         self.facts.push(Fact { key: None, depth, label, value, open: false, is_warning: false });
+    }
+
+    fn asked(&mut self, asked: &Asked) {
+        if !self.head("asked", "Asked from the device", "", 0, true) {
+            return;
+        }
+        for (name, value) in answers(asked) {
+            self.plain(&name, &value, 1);
+        }
+        if let Some(problem) = &asked.problem {
+            self.plain("", problem, 1);
+            self.warn_if(true);
+        }
+        self.blocks(&asked.descriptors, "asked", 1, None);
+        self.blocks(&asked.microsoft_os, "windows", 1, None);
     }
 
     fn warn_if(&mut self, is_warning: bool) {

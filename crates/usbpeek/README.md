@@ -1,6 +1,6 @@
 # usbpeek
 
-The USB tree of a Linux PC as a Rust library, read from sysfs: no root, no libusb, and nothing is sent to a device.
+The USB tree of a Linux PC as a Rust library, read from sysfs. It needs no root and no libusb, and it sends nothing to a device unless you ask it.
 
 ```rust
 let snapshot = usbpeek::Reader::system().snapshot()?;

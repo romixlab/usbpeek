@@ -90,6 +90,16 @@ const ENDPOINT: Layout = &[
 /// The endpoints of USB audio 1.0 have two bytes more.
 const AUDIO_ENDPOINT: Layout = &[("bRefresh", 1, In(Refresh)), ("bSynchAddress", 1, Address)];
 
+const QUALIFIER: Layout = &[
+    ("bcdUSB", 2, Bcd),
+    ("bDeviceClass", 1, ClassCode),
+    ("bDeviceSubClass", 1, Subclass),
+    ("bDeviceProtocol", 1, Protocol),
+    ("bMaxPacketSize0", 1, PacketSize0),
+    ("bNumConfigurations", 1, Number),
+    ("bReserved", 1, Number),
+];
+
 const ASSOCIATION: Layout = &[
     ("bFirstInterface", 1, Number),
     ("bInterfaceCount", 1, Number),
@@ -183,20 +193,23 @@ pub(crate) fn type_name(kind: u8) -> String {
     format!("{group} (0x{kind:02x})")
 }
 
+/// The fields of each descriptor type.
+const LAYOUTS: &[(&[u8], Layout)] = &[
+    (&[1], DEVICE),
+    (&[2, 7], CONFIGURATION),
+    (&[4], INTERFACE),
+    (&[5], ENDPOINT),
+    (&[6], QUALIFIER),
+    (&[11], ASSOCIATION),
+    (&[15], BOS),
+    (&[0x29, 0x2a], HUB),
+    (&[0x30], COMPANION),
+    (&[0x31], ISOCHRONOUS_COMPANION),
+];
+
 /// The name and the fields of a descriptor of this type.
 pub(crate) fn descriptor(kind: u8) -> Shape {
-    let fields = match kind {
-        1 => DEVICE,
-        2 => CONFIGURATION,
-        4 => INTERFACE,
-        5 => ENDPOINT,
-        11 => ASSOCIATION,
-        15 => BOS,
-        0x29 | 0x2a => HUB,
-        0x30 => COMPANION,
-        0x31 => ISOCHRONOUS_COMPANION,
-        _ => UNKNOWN,
-    };
+    let fields = LAYOUTS.iter().find(|(kinds, _)| kinds.contains(&kind)).map_or(UNKNOWN, |(_, layout)| *layout);
     let rest = match kind {
         0x29 => HUB_2,
         0x2a => HUB_3,

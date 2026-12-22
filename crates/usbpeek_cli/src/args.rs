@@ -69,6 +69,10 @@ pub(crate) struct Global {
 #[derive(Debug, Subcommand)]
 pub(crate) enum Command {
     /// Everything about one device, its descriptors decoded
+    ///
+    /// It asks the device for what the kernel does not keep: every string, the state of a hub's ports, and what it
+    /// announces for Windows and for browsers. These requests only read. They wake a suspended device; --no-requests
+    /// leaves it alone. Without the right to open the device, the rest is shown.
     #[command(after_long_help = "\
 Examples:
   usbpeek show 1-1.2            by its place in the tree
@@ -82,6 +86,9 @@ Examples:
         /// Print the bytes of each descriptor too
         #[arg(long)]
         raw: bool,
+        /// Send nothing to the device: show only what the kernel knows
+        #[arg(long)]
+        no_requests: bool,
     },
     /// Each plug, unplug and change as it happens
     ///
@@ -140,6 +147,7 @@ Keys:
   Enter, Space         open or close a group
   e                    open or close every descriptor
   b                    show the bytes of the descriptors
+  r                    ask the device for what the kernel does not keep
   /                    filter the tree; Esc takes the filter away
   q, Esc, Ctrl-C       quit
 

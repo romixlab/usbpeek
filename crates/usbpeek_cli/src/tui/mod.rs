@@ -7,7 +7,7 @@ mod state;
 mod tests;
 
 use crate::args::Global;
-use crate::source::{read, reader};
+use crate::source::{is_this_pc, read, reader};
 use draw::View;
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, Event as Input, KeyEventKind};
@@ -52,7 +52,7 @@ pub(crate) fn run(global: &Global) -> Result<(), Box<dyn Error>> {
     thread::spawn(move || listen(&sender));
     let mut state = State::new(snapshot, global.redact);
     let mut terminal = ratatui::try_init()?;
-    let result = main_loop(&mut terminal, &mut state, &events);
+    let result = main_loop(&mut terminal, &mut state, &events, global);
     ratatui::try_restore()?;
     result
 }
@@ -61,7 +61,9 @@ fn main_loop(
     terminal: &mut DefaultTerminal,
     state: &mut State,
     events: &Receiver<Event>,
+    global: &Global,
 ) -> Result<(), Box<dyn Error>> {
+    let (may_ask, redact) = (is_this_pc(global), global.redact);
     let mut view = View::new(Paint::stdout().is_on());
     loop {
         terminal.draw(|frame| view.draw(frame, state))?;
@@ -77,11 +79,16 @@ fn main_loop(
             events.recv()?
         };
         match event {
-            Event::Input(Input::Key(key)) if key.kind != KeyEventKind::Release => {
-                if state.key(key, view.page()) == Step::Quit {
-                    return Ok(());
+            Event::Input(Input::Key(key)) if key.kind != KeyEventKind::Release => match state.key(key, view.page()) {
+                Step::Quit => return Ok(()),
+                Step::Ask if may_ask => {
+                    if let Some(detail) = state.detail() {
+                        crate::ask(detail, redact);
+                        state.answered();
+                    }
                 }
-            }
+                Step::Ask | Step::Go => {}
+            },
             Event::Input(_) => {}
             Event::Tree(snapshot, changes) => state.update(*snapshot, &changes, Instant::now()),
             Event::Failed(error) => return Err(error),

@@ -3,7 +3,7 @@
 use crate::source::title;
 use crate::tree;
 use std::fmt::Write as _;
-use usbpeek::types::{Block, Detail, Device, Field, Hex, Interface, Removable};
+use usbpeek::types::{Asked, Block, Detail, Device, Field, Hex, Interface, Removable};
 use vc_ui::{HEADING, Paint, escape};
 
 /// The columns of the field names, and of their raw values.
@@ -33,6 +33,9 @@ pub(crate) fn draw(detail: &Detail, raw: bool, paint: Paint) -> String {
     for report in &detail.reports {
         page.heading(&format!("HID report descriptor of interface {}", report.interface));
         page.items(&report.items, 1);
+    }
+    if let Some(asked) = &detail.asked {
+        page.asked(asked);
     }
     page.text
 }
@@ -90,6 +93,20 @@ impl Page<'_> {
             }
             self.blocks(&block.children, depth + 1);
         }
+    }
+
+    fn asked(&mut self, asked: &Asked) {
+        self.heading("Asked from the device");
+        for (name, value) in answers(asked) {
+            self.line(1, &format!("{name:<14}{}", escape(&value)));
+        }
+        if let Some(problem) = &asked.problem {
+            self.line(1, &self.paint.warn(&escape(problem)));
+        }
+        // the bytes of these answers are not kept
+        self.raw = None;
+        self.blocks(&asked.descriptors, 1);
+        self.blocks(&asked.microsoft_os, 1);
     }
 
     /// The items of a HID report descriptor, one a line.
@@ -160,8 +177,30 @@ pub(crate) fn summary(device: &Device) -> Vec<(&'static str, String)> {
     facts.into_iter().filter_map(|(name, value)| Some((name, value?))).collect()
 }
 
+/// The answers of a device that are no descriptors: a name and what it said.
+pub(crate) fn answers(asked: &Asked) -> Vec<(String, String)> {
+    let yes = |b: bool| if b { "yes" } else { "no" }.to_owned();
+    let facts = [
+        ("Self-powered", asked.self_powered.map(yes)),
+        ("Remote wakeup", asked.remote_wakeup.map(|b| if b { "allowed" } else { "not allowed" }.to_owned())),
+        ("Web page", asked.web_usb_url.clone()),
+    ];
+    let mut out: Vec<_> = facts.into_iter().filter_map(|(name, value)| Some((name.to_owned(), value?))).collect();
+    let several = asked.strings.iter().any(|s| s.language != asked.strings[0].language);
+    for string in &asked.strings {
+        let language = if several { format!("  (language 0x{:04x})", string.language) } else { String::new() };
+        out.push((format!("String {}", string.index), format!("\"{}\"{language}", string.text)));
+    }
+    for port in &asked.ports {
+        let changed =
+            if port.changed.is_empty() { String::new() } else { format!("; new: {}", port.changed.join(", ")) };
+        out.push((format!("Port {}", port.number), format!("{}{changed}", port.state.join(", "))));
+    }
+    out
+}
+
 pub(crate) fn is_header(field: &Field) -> bool {
-    matches!(field.name.as_str(), "bLength" | "bDescriptorType")
+    matches!(field.name.as_str(), "bLength" | "bDescriptorType" | "wLength" | "wDescriptorType")
 }
 
 /// What is not the same any more about one device, in words.

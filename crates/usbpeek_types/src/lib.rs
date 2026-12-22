@@ -60,6 +60,61 @@ pub struct Detail {
     /// The HID report descriptors, decoded.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reports: Vec<Report>,
+    /// What the device itself said; none when it was not asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked: Option<Asked>,
+}
+
+/// What a device answered to control requests. The kernel does not keep these.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Asked {
+    /// Why some or all of this is missing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+    /// Whether it runs from its own supply right now.
+    pub self_powered: Option<bool>,
+    /// Whether the kernel let it wake the PC.
+    pub remote_wakeup: Option<bool>,
+    /// Every string that a descriptor names, in every language.
+    pub strings: Vec<Text>,
+    /// The page that a `WebUSB` device wants a browser to offer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub web_usb_url: Option<String>,
+    /// The hub descriptor, or what the device would be at its other speed. Offsets count within each answer.
+    pub descriptors: Vec<Block>,
+    /// The Microsoft OS 2.0 descriptor set.
+    pub microsoft_os: Vec<Block>,
+    /// The ports of a hub.
+    pub ports: Vec<PortStatus>,
+}
+
+/// A string of a device.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Text {
+    /// Its index: descriptors name it by this.
+    pub index: u8,
+    /// The language id, such as 0x0409 for English (United States).
+    pub language: u16,
+    /// The string.
+    pub text: String,
+}
+
+/// The state of a hub's port as the hub reports it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PortStatus {
+    /// The port number, from 1.
+    pub number: u8,
+    /// `wPortStatus`.
+    pub status: u16,
+    /// `wPortChange`.
+    pub change: u16,
+    /// `status` in words.
+    pub state: Vec<String>,
+    /// `change` in words: what happened and was not handled yet.
+    pub changed: Vec<String>,
 }
 
 /// What the reports of a HID interface hold.

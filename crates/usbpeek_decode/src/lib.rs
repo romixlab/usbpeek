@@ -2,7 +2,8 @@
 //!
 //! [`descriptors`] reads a device descriptor and its configurations, [`bos`] the binary device object store. Both take
 //! any bytes: a wrong length or an unknown type becomes a warning on the [`Block`], and every input byte is in exactly
-//! one block. The descriptors of the common classes are taken apart too, vendor-specific ones only named.
+//! one block. [`string`], [`port_status`], [`web_usb_url`] and [`microsoft_os`] read what a device answers when it is
+//! asked. The descriptors of the common classes are taken apart too, vendor-specific ones only named.
 //!
 //! ```
 //! let hub = [9, 4, 0, 0, 1, 9, 0, 0, 0];
@@ -11,14 +12,18 @@
 //! assert_eq!(blocks[0].fields[5].text.as_deref(), Some("Hub"));
 //! ```
 
+mod answer;
 mod class;
 mod functional;
 mod layout;
 mod meaning;
+mod microsoft;
 mod quantity;
 mod report;
 
+pub use answer::{languages, port_status, string, web_usb_url};
 pub use class::class_name;
+pub use microsoft::microsoft_os;
 pub use report::report;
 
 use functional::Family;
@@ -32,6 +37,9 @@ const DEVICE: u8 = 1;
 const CONFIGURATION: u8 = 2;
 const INTERFACE: u8 = 4;
 const ENDPOINT: u8 = 5;
+/// What a device would say at its other speed.
+const QUALIFIER: u8 = 6;
+const OTHER_CONFIGURATION: u8 = 7;
 const ASSOCIATION: u8 = 11;
 const CAPABILITY: u8 = 16;
 /// `bDevCapabilityType` of the two capabilities that name a speed.
@@ -48,12 +56,12 @@ pub fn descriptors(bytes: &[u8], speed: Option<Speed>) -> Vec<Block> {
     let mut top: Vec<Block> = Vec::new();
     for block in split(bytes, speed) {
         let siblings = match block.kind {
-            DEVICE | CONFIGURATION => &mut top,
+            DEVICE | CONFIGURATION | QUALIFIER | OTHER_CONFIGURATION => &mut top,
             _ => home(&mut top, block.kind),
         };
         siblings.push(block);
     }
-    for block in top.iter_mut().filter(|b| b.kind == CONFIGURATION) {
+    for block in top.iter_mut().filter(|b| is_configuration(b.kind)) {
         check_configuration(block);
     }
     top
@@ -86,10 +94,14 @@ pub fn container_ids(bos: &[u8]) -> Vec<std::ops::Range<usize>> {
     ids.map(|f| f.offset..f.offset + f.length).collect()
 }
 
+const fn is_configuration(kind: u8) -> bool {
+    matches!(kind, CONFIGURATION | OTHER_CONFIGURATION)
+}
+
 /// Where a descriptor of this type belongs, after the ones already read.
 fn home(top: &mut Vec<Block>, kind: u8) -> &mut Vec<Block> {
     let mut siblings = top;
-    if siblings.last().is_some_and(|b| b.kind == CONFIGURATION) {
+    if siblings.last().is_some_and(|b| is_configuration(b.kind)) {
         siblings = &mut siblings.last_mut().expect("checked above").children;
     }
     if matches!(kind, INTERFACE | ASSOCIATION | UNDECODED) || siblings.last().is_none_or(|b| b.kind != INTERFACE) {

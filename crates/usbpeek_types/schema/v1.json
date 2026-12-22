@@ -49,6 +49,74 @@
         "devices"
       ]
     },
+    "Asked": {
+      "description": "What a device answered to control requests. The kernel does not keep these.",
+      "type": "object",
+      "properties": {
+        "descriptors": {
+          "description": "The hub descriptor, or what the device would be at its other speed. Offsets count within each answer.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Block"
+          }
+        },
+        "microsoft_os": {
+          "description": "The Microsoft OS 2.0 descriptor set.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Block"
+          }
+        },
+        "ports": {
+          "description": "The ports of a hub.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PortStatus"
+          }
+        },
+        "problem": {
+          "description": "Why some or all of this is missing.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "remote_wakeup": {
+          "description": "Whether the kernel let it wake the PC.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "self_powered": {
+          "description": "Whether it runs from its own supply right now.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "strings": {
+          "description": "Every string that a descriptor names, in every language.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Text"
+          }
+        },
+        "web_usb_url": {
+          "description": "The page that a `WebUSB` device wants a browser to offer.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "strings",
+        "descriptors",
+        "microsoft_os",
+        "ports"
+      ]
+    },
     "Block": {
       "description": "A decoded descriptor with the ones that belong to it.",
       "type": "object",
@@ -176,6 +244,17 @@
       "description": "One device with its descriptors decoded.",
       "type": "object",
       "properties": {
+        "asked": {
+          "description": "What the device itself said; none when it was not asked.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Asked"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "bos": {
           "description": "The binary device object store: what the device can do beyond USB 2.0.",
           "type": "array",
@@ -824,6 +903,54 @@
         "number"
       ]
     },
+    "PortStatus": {
+      "description": "The state of a hub's port as the hub reports it.",
+      "type": "object",
+      "properties": {
+        "change": {
+          "description": "`wPortChange`.",
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "changed": {
+          "description": "`change` in words: what happened and was not handled yet.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "number": {
+          "description": "The port number, from 1.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "state": {
+          "description": "`status` in words.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "description": "`wPortStatus`.",
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "number",
+        "status",
+        "change",
+        "state",
+        "changed"
+      ]
+    },
     "Raw": {
       "description": "The descriptors as the device sent them.",
       "type": "object",
@@ -954,6 +1081,35 @@
           "type": "string",
           "const": "20G"
         }
+      ]
+    },
+    "Text": {
+      "description": "A string of a device.",
+      "type": "object",
+      "properties": {
+        "index": {
+          "description": "Its index: descriptors name it by this.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "language": {
+          "description": "The language id, such as 0x0409 for English (United States).",
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "text": {
+          "description": "The string.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "index",
+        "language",
+        "text"
       ]
     },
     "TypeC": {
