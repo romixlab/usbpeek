@@ -16,6 +16,8 @@ const GONE: Duration = Duration::from_mins(1);
 pub(super) enum Step {
     Go,
     Quit,
+    /// Ask the selected device, then hand the answers to [`State::answered`].
+    Ask,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -165,6 +167,21 @@ impl State {
         self.fold();
     }
 
+    /// The selected device with its descriptors, for asking it.
+    pub(super) fn detail(&mut self) -> Option<&mut Detail> {
+        self.detail.as_mut().filter(|_| !self.gone.contains_key(&self.selected))
+    }
+
+    /// Shows what the device said.
+    pub(super) fn answered(&mut self) {
+        self.fold();
+        self.side = Side::Facts;
+        if let Some(line) = self.facts.iter().position(|f| f.key.as_deref() == Some("asked")) {
+            self.fact = line;
+            self.opened = Some((line, self.facts.len() - 1));
+        }
+    }
+
     fn fold(&mut self) {
         let facts = self.detail.as_ref().map(|detail| facts(detail, &self.folds, self.with_bytes));
         self.facts = facts.unwrap_or_default();
@@ -190,16 +207,13 @@ impl State {
         }
         match key.code {
             KeyCode::Char('q') => return Step::Quit,
-            KeyCode::Esc if self.filter.is_empty() => return Step::Quit,
-            KeyCode::Esc => {
-                self.filter.clear();
-                self.renew();
-            }
+            KeyCode::Esc => return self.escape(),
             KeyCode::Char('/') => {
                 self.is_filtering = true;
                 self.side = Side::Tree;
             }
             KeyCode::Enter | KeyCode::Char(' ') => self.enter(),
+            KeyCode::Char('r') => return Step::Ask,
             KeyCode::Char('e') => self.toggle_all(),
             KeyCode::Char('b') => {
                 self.with_bytes = !self.with_bytes;
@@ -217,6 +231,16 @@ impl State {
             (KeyCode::Right | KeyCode::Char('l'), _) | (KeyCode::Tab, Side::Tree) => Some(Side::Facts),
             _ => None,
         }
+    }
+
+    /// Takes the filter away; without one it quits.
+    fn escape(&mut self) -> Step {
+        if self.filter.is_empty() {
+            return Step::Quit;
+        }
+        self.filter.clear();
+        self.renew();
+        Step::Go
     }
 
     fn filter_key(&mut self, code: KeyCode) {

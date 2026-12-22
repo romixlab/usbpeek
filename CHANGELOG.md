@@ -10,6 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 - Marks for a USB 3 device at USB 2 speed and for a port that reported too much current (TREE-2).
 - `usbpeek show DEVICE` prints one device in full; `--raw` adds the bytes (SHOW-1).
 - Standard descriptors and device capabilities decoded, with a warning where one is malformed (DEC-1).
+- `usbpeek show` asks the device for all strings, port states, Windows and browser data; `--no-requests` leaves it alone (SHOW-2).
 - `usbpeek diff`: what two devices, or two saved trees, do not have in common (CLI-2).
 - `usbpeek top`: transfers per second for each device (LIVE-2).
 - USB-C ports in use with their roles, power mode and partner (TREE-3).

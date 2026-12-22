@@ -1,4 +1,5 @@
-//! The USB tree of a Linux PC, read from sysfs: no root, no libusb, and nothing is sent to a device.
+//! The USB tree of a Linux PC, read from sysfs: no root, no libusb, and nothing is sent to a device
+//! unless you [`ask`] it.
 //!
 //! ```no_run
 //! let snapshot = usbpeek::Reader::system().snapshot()?;
@@ -13,6 +14,7 @@
 //! busy each device is, and [`diff_trees`] compares two trees.
 
 mod activity;
+mod ask;
 mod changes;
 mod diff;
 mod error;
@@ -26,6 +28,7 @@ mod uevents;
 mod watch;
 
 pub use activity::activity;
+pub use ask::{Answers, NoAnswer, Request, RequestKind, Usbfs, ask};
 pub use changes::changes;
 pub use diff::{diff_devices, diff_trees};
 pub use error::Error;
@@ -55,6 +58,7 @@ pub fn detail(device: &Device) -> Detail {
         bos: usbpeek_decode::bos(&device.raw.bos.0),
         reports: device.interfaces.iter().filter(|i| !i.report_descriptor.is_empty()).map(report).collect(),
         device: device.clone(),
+        asked: None,
     }
 }
 

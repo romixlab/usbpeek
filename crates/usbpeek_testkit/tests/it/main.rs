@@ -73,6 +73,11 @@ fn every_byte_of_an_object_store_changed() {
 }
 
 #[test]
+fn every_byte_of_a_microsoft_set_changed() {
+    change_each_byte("microsoft");
+}
+
+#[test]
 fn noise() {
     // xorshift with a fixed seed: the same noise on every run
     let mut state = 0x2545_f491_4f6c_dd1d_u64;

@@ -21,6 +21,11 @@ pub(crate) fn read(global: &Global) -> Result<Snapshot, ExitError> {
     reader(global).snapshot().map_err(|e| Exit::FAILURE.error("the USB tree could not be read").with_source(e))
 }
 
+/// Whether the devices of the tree are here to be asked.
+pub(crate) const fn is_this_pc(global: &Global) -> bool {
+    global.from.is_none() && global.sysfs.is_none()
+}
+
 /// This PC, or the directory that stands in for it.
 pub(crate) fn reader(global: &Global) -> Reader {
     match &global.sysfs {

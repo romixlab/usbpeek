@@ -228,3 +228,23 @@ fn a_hub_descriptor_in_milliseconds_and_milliamperes() {
     let texts = ["bHubContrCurrent", "bHubHdrDecLat", "wHubDelay"].map(|name| text(fast, name));
     assert_eq!(texts, [Some("100 mA"), Some("400 ns"), Some("400 ns")]);
 }
+
+#[test]
+fn a_microsoft_descriptor_set_is_nested() {
+    let set = usbpeek_decode::microsoft_os(include_bytes!("../../../../fuzz/seeds/microsoft"));
+    assert_eq!(names(&set), ["Microsoft OS 2.0 set"]);
+    let function = &set[0].children[0].children[0];
+    assert_eq!(names(&function.children), ["Compatible ID", "Registry property"]);
+    assert_eq!(text(&function.children[0], "CompatibleID"), Some("WINUSB"));
+    let property = &function.children[1];
+    assert_eq!(text(property, "PropertyName"), Some("DeviceInterfaceGUID"));
+    assert_eq!(text(property, "PropertyData"), Some("{00000000-0000-0000-0000-000000000001}"));
+    assert!(property.warnings.is_empty() && property.fields.iter().all(|f| f.name != "data"));
+}
+
+#[test]
+fn a_super_speed_port_says_its_link_state() {
+    let (state, changed) = usbpeek_decode::port_status(0x0263, 0x0041, true);
+    assert_eq!(state, ["connected", "enabled", "powered", "link U3 (suspended)"]);
+    assert_eq!(changed, ["connection", "link state"]);
+}

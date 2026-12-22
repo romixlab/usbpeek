@@ -1,6 +1,6 @@
 //! What holds for the decoding of any bytes, for the tests and the fuzz target.
 
-use usbpeek_decode::{bos, container_ids, descriptors, fastest, report};
+use usbpeek_decode::{bos, container_ids, descriptors, fastest, languages, microsoft_os, report, string, web_usb_url};
 use usbpeek_types::{Block, Speed};
 
 /// The blocks and their fields lie one after the other, from `at` on, without a gap.
@@ -25,7 +25,11 @@ pub fn check_decoding(bytes: &[u8]) {
     }
     assert_eq!(walk(&bos(bytes), 0), bytes.len());
     assert_eq!(walk(&report(bytes), 0), bytes.len());
+    assert_eq!(walk(&microsoft_os(bytes), 0), bytes.len());
     fastest(bytes);
+    string(bytes);
+    languages(bytes);
+    web_usb_url(bytes);
     for range in container_ids(bytes) {
         assert!(bytes.get(range).is_some());
     }

@@ -17,7 +17,7 @@ usb1 xHCI Host Controller            1d6b:0002  480M
 
 The tree also points out two common problems. A device that supports USB 3 but runs at USB 2 speed is marked with "can do", as the disk above. A port that reported too much current shows how many times that happened.
 
-You do not need root. The command reads what the kernel already knows from sysfs, and sends nothing to a device.
+You do not need root. The command reads what the kernel already knows from sysfs, and sends nothing to a device. Only `usbpeek show` does.
 
 ## Install usbpeek
 
@@ -45,11 +45,11 @@ usbpeek show 1-1.3
 
 You can name the device by its place in the tree (`1-1.3`), its vendor and product id (`1209:0002`), its serial number, or a part of its name. Add `--raw` to see the bytes next to their meaning.
 
+The command also asks the device for what the kernel does not keep, such as the state of a hub's ports. These requests only read, but they wake a suspended device. To leave the device alone, add `--no-requests`.
+
 ## Browse the live tree
 
-Run `usbpeek tui` to see the tree on the left and the selected device on the right. The tree follows what you plug in and unplug. A new device is marked for ten seconds, and an unplugged one stays struck through for a minute.
-
-The bottom line lists the keys. Press `/` to filter the tree, and `q` to quit.
+Run `usbpeek tui` to see the tree on the left and the selected device on the right. The tree follows what you plug in and unplug. The bottom line lists the keys.
 
 ## Compare two trees
 
@@ -60,7 +60,7 @@ usbpeek --json > good.json
 usbpeek diff good.json bad.json --device 1209:0001
 ```
 
-The output lists what differs, such as the driver, the speed, or a field of a descriptor. Without `--device`, usbpeek compares the whole trees. With one file, it compares that file with this computer.
+The output lists what differs, such as the driver, the speed, or a field of a descriptor. Without `--device`, usbpeek compares whole trees.
 
 ## See which device is busy
 
@@ -68,7 +68,7 @@ Run `usbpeek top` to see how many transfers per second the kernel starts for eac
 
 ## Watch devices come and go
 
-The command `usbpeek watch` prints a line each time a device is plugged in (`+`), unplugged (`-`), or changed (`~`). A change is, for example, a new driver or a new device file. Press Ctrl-C to stop.
+The command `usbpeek watch` prints a line each time a device is plugged in (`+`), unplugged (`-`), or changed (`~`). Press Ctrl-C to stop.
 
 ## Use the output in a program
 

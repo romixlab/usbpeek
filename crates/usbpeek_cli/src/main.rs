@@ -13,6 +13,8 @@ use args::{Cli, Command};
 use clap::CommandFactory as _;
 use std::error::Error;
 use std::io::Write as _;
+use usbpeek::Usbfs;
+use usbpeek::types::{Asked, Detail};
 use vc_ui::{Exit, Paint};
 
 fn main() -> Exit {
@@ -49,14 +51,28 @@ fn print(cli: &Cli) -> Result<(), Box<dyn Error>> {
     }
     let device = picked.and_then(|path| snapshot.devices().into_iter().find(|d| d.path == path));
     let text = match (&cli.command, device) {
-        (Some(Command::Show { raw, .. }), Some(device)) => {
-            let detail = usbpeek::detail(device);
+        (Some(Command::Show { raw, no_requests, .. }), Some(device)) => {
+            let mut detail = usbpeek::detail(device);
+            if !no_requests && source::is_this_pc(&cli.global) {
+                ask(&mut detail, cli.global.redact);
+            }
             if cli.global.json { json(&detail)? } else { show::draw(&detail, *raw, Paint::stdout()) }
         }
         _ if cli.global.json => json(&snapshot)?,
         _ => tree::draw(&snapshot, cli.ports, Paint::stdout()),
     };
     write(&text)
+}
+
+/// A device that cannot be opened is shown without its answers.
+fn ask(detail: &mut Detail, redact: bool) {
+    match Usbfs::open(&detail.device) {
+        Ok(mut device) => usbpeek::ask(detail, &mut device, redact),
+        Err(error) => {
+            let cause = error.source().map(|c| format!(": {c}")).unwrap_or_default();
+            detail.asked = Some(Asked { problem: Some(format!("{error}{cause}")), ..Asked::default() });
+        }
+    }
 }
 
 fn write(text: &str) -> Result<(), Box<dyn Error>> {

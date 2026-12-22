@@ -13,7 +13,7 @@ Status: ✅ done, 🚧 partly done, 🐛 has a known bug, 📋 planned, 💡 ide
 ## SHOW: one device
 
 - ✅ **SHOW-1 device-page**: everything about one device as text, with the bytes on request (`crates/usbpeek_cli/src/show.rs`).
-- 📋 **SHOW-2 control-requests**: port status bits, all strings, the Microsoft OS 2.0 set and the WebUSB address, asked from the device over usbfs.
+- ✅ **SHOW-2 control-requests**: port states, all strings, the other speed, Windows and WebUSB data, asked from the device over usbfs (`crates/usbpeek/src/ask.rs`).
 
 ## DEC: the decoder
 

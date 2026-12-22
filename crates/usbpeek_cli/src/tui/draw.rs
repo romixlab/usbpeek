@@ -149,7 +149,7 @@ impl View {
         } else {
             format!("/{} (Esc: all)", clean(&state.filter))
         };
-        let keys = format!(" ↑↓ move  ←→ side  Enter open  e all  b bytes  {filter}  q quit");
+        let keys = format!(" ↑↓ move  ←→ side  Enter open  e all  b bytes  r ask device  {filter}  q quit");
         Line::styled(keys, self.dim())
     }
 

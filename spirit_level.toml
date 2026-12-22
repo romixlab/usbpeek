@@ -1,2 +1,7 @@
 # spirit_level configuration: https://github.com/romixlab/spirit_level (book: configuration)
 extends = ["small-workspace", "ai"]
+
+[lints.no-sys-crates]
+level = "deny"
+allow = ["io-kit-sys", "wasm-bindgen-shared"]
+reason = "nusb needs them on macOS and in a browser only: a Linux build has neither"
