@@ -13,7 +13,7 @@ pub fn activity(before: &Snapshot, after: &Snapshot) -> Vec<Load> {
         .map(|d| {
             let was = old.get(&(&d.path, d.address)).copied().flatten().unwrap_or_default();
             let transfers = d.urbs.unwrap_or_default().saturating_sub(was);
-            Load { path: d.path.clone(), id: d.id, name: d.name.clone(), transfers }
+            Load { path: d.path.clone(), id: d.id, name: d.name.clone(), transfers, traffic: None }
         })
         .collect();
     // the order of the tree among equals

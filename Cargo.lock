@@ -1188,6 +1188,8 @@ dependencies = [
  "serde",
  "serde_json",
  "usbpeek",
+ "usbpeek_decode",
+ "usbpeek_root",
  "usbpeek_testkit",
  "vc_build",
  "vc_complete",
@@ -1198,6 +1200,15 @@ dependencies = [
 name = "usbpeek_decode"
 version = "0.1.0"
 dependencies = [
+ "usbpeek_types",
+]
+
+[[package]]
+name = "usbpeek_root"
+version = "0.1.0"
+dependencies = [
+ "rustix",
+ "tempfile",
  "usbpeek_types",
 ]
 

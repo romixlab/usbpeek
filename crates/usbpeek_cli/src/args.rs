@@ -23,6 +23,7 @@ Examples:
   usbpeek tui                          the live tree, with the details beside it
   usbpeek watch                        each plug and unplug as it happens
   usbpeek top                          how busy each device is
+  sudo usbpeek trace 1-1.2             each transfer of a device
   usbpeek --json > snapshot.json       save the tree
   usbpeek --from snapshot.json         look at a saved one
   usbpeek diff snapshot.json           what changed since
@@ -73,6 +74,8 @@ pub(crate) enum Command {
     /// It asks the device for what the kernel does not keep: every string, the state of a hub's ports, and what it
     /// announces for Windows and for browsers. These requests only read. They wake a suspended device; --no-requests
     /// leaves it alone. Without the right to open the device, the rest is shown.
+    ///
+    /// As root it also shows what the host controller holds about the device: its endpoints and the free bandwidth.
     #[command(after_long_help = "\
 Examples:
   usbpeek show 1-1.2            by its place in the tree
@@ -104,6 +107,9 @@ Examples:
     /// How busy each device is, the busiest first
     ///
     /// It counts the transfers that the kernel starts for each device. Reading the counters sends nothing to a device.
+    ///
+    /// As root it also counts bytes and failed transfers, with the kernel module usbmon, which it loads when that is
+    /// missing.
     #[command(after_long_help = "\
 Examples:
   usbpeek top                     measure every second until q
@@ -112,6 +118,25 @@ Examples:
     Top {
         #[command(flatten)]
         pace: Pace,
+    },
+    /// Every transfer of one device as it ends; needs root
+    ///
+    /// A line has the time, the endpoint, the bytes that went over, how long it took, what went wrong, the request of
+    /// a control transfer, and the first bytes. It loads the kernel module usbmon when that is missing.
+    ///
+    /// The data is what the device really sent, such as the keys of a keyboard: --redact leaves it out.
+    #[command(after_long_help = "\
+Examples:
+  sudo usbpeek trace 1-1.2              until Ctrl-C
+  sudo usbpeek trace c0de:cafe --count 20
+  sudo usbpeek trace 1-1.2 --json       one object on each line, with all the data")]
+    Trace {
+        /// The device: its place (1-1.2), id (c0de:cafe), serial number or a part of its name
+        #[arg(add = ArgValueCompleter::new(vc_complete::values(crate::source::completions)))]
+        device: String,
+        /// Stop after this many
+        #[arg(long, value_name = "N")]
+        count: Option<u64>,
     },
     /// What two devices or two saved trees do not have in common
     ///

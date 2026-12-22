@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 - `usbpeek show` asks the device for all strings, port states, Windows and browser data; `--no-requests` leaves it alone (SHOW-2).
 - `usbpeek diff`: what two devices, or two saved trees, do not have in common (CLI-2).
 - `usbpeek top`: transfers per second for each device (LIVE-2).
+- As root, `usbpeek trace DEVICE` prints every transfer, and `top` adds bytes per second and errors (ROOT-1).
+- As root, `show` and `tui` add link state, endpoints and free bandwidth from the host controller (ROOT-2).
 - USB-C ports in use with their roles, power mode and partner (TREE-3).
 - The JSON schema of the output in git (JSON-3), and a fuzz target for the decoder (DEC-3).
 - Every field with a unit says it: intervals in ms or us with the data rate, sizes, latencies, currents (DEC-4).

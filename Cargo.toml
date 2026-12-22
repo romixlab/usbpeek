@@ -41,6 +41,7 @@ vc_ui = { git = "https://github.com/vhrdtech/vhrd_cli", default-features = false
 # workspace crates
 usbpeek = { path = "crates/usbpeek", version = "0.1.0" }
 usbpeek_decode = { path = "crates/usbpeek_decode", version = "0.1.0" }
+usbpeek_root = { path = "crates/usbpeek_root", version = "0.1.0" }
 usbpeek_testkit = { path = "crates/usbpeek_testkit" }
 usbpeek_types = { path = "crates/usbpeek_types", version = "0.1.0" }
 

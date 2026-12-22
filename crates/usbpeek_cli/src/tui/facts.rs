@@ -1,9 +1,9 @@
 //! The right side: everything about one device, in groups that open and close.
 
-use crate::show::{answers, is_header, summary};
+use crate::show::{answers, controller_facts, is_header, summary};
 use crate::source::title;
 use std::collections::BTreeMap;
-use usbpeek::types::{Asked, Block, Detail, Hex, Interface};
+use usbpeek::types::{Asked, Block, ControllerState, Detail, Hex, Interface};
 
 const BYTES_PER_LINE: usize = 16;
 
@@ -53,6 +53,9 @@ pub(super) fn facts(detail: &Detail, folds: &Folds, with_bytes: bool) -> Vec<Fac
     }
     if let Some(asked) = &detail.asked {
         list.asked(asked);
+    }
+    if let Some(controller) = &detail.controller {
+        list.controller(controller);
     }
     list.facts
 }
@@ -104,6 +107,14 @@ impl List<'_> {
     fn plain(&mut self, label: &str, value: &str, depth: usize) {
         let (label, value) = (label.to_owned(), value.to_owned());
         self.facts.push(Fact { key: None, depth, label, value, open: false, is_warning: false });
+    }
+
+    fn controller(&mut self, controller: &ControllerState) {
+        if self.head("controller", "Host controller", "", 0, true) {
+            for (name, value) in controller_facts(controller) {
+                self.plain(&name, &value, 1);
+            }
+        }
     }
 
     fn asked(&mut self, asked: &Asked) {

@@ -59,6 +59,7 @@ pub fn detail(device: &Device) -> Detail {
         reports: device.interfaces.iter().filter(|i| !i.report_descriptor.is_empty()).map(report).collect(),
         device: device.clone(),
         asked: None,
+        controller: None,
     }
 }
 

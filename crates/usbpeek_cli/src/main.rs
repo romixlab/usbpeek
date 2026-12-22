@@ -5,6 +5,7 @@ mod diff;
 mod show;
 mod source;
 mod top;
+mod trace;
 mod tree;
 mod tui;
 mod watch;
@@ -13,8 +14,9 @@ use args::{Cli, Command};
 use clap::CommandFactory as _;
 use std::error::Error;
 use std::io::Write as _;
+use std::path::Path;
 use usbpeek::Usbfs;
-use usbpeek::types::{Asked, Detail};
+use usbpeek::types::{Asked, ControllerState, Detail, Device};
 use vc_ui::{Exit, Paint};
 
 fn main() -> Exit {
@@ -29,6 +31,7 @@ fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
     match cli.command {
         Some(Command::Watch) => watch::run(&cli.global),
         Some(Command::Tui) => tui::run(&cli.global),
+        Some(Command::Trace { ref device, count }) => trace::run(&cli.global, device, count),
         Some(Command::Top { ref pace }) => top::run(&cli.global, pace),
         Some(Command::Diff { ref a, ref b, ref device }) => {
             let diff = diff::run(a, b.as_deref(), device.as_deref(), &cli.global)?;
@@ -53,8 +56,11 @@ fn print(cli: &Cli) -> Result<(), Box<dyn Error>> {
     let text = match (&cli.command, device) {
         (Some(Command::Show { raw, no_requests, .. }), Some(device)) => {
             let mut detail = usbpeek::detail(device);
-            if !no_requests && source::is_this_pc(&cli.global) {
-                ask(&mut detail, cli.global.redact);
+            if source::is_this_pc(&cli.global) {
+                if !no_requests {
+                    ask(&mut detail, cli.global.redact);
+                }
+                detail.controller = controller_state(&detail.device);
             }
             if cli.global.json { json(&detail)? } else { show::draw(&detail, *raw, Paint::stdout()) }
         }
@@ -62,6 +68,11 @@ fn print(cli: &Cli) -> Result<(), Box<dyn Error>> {
         _ => tree::draw(&snapshot, cli.ports, Paint::stdout()),
     };
     write(&text)
+}
+
+/// None without root.
+fn controller_state(device: &Device) -> Option<ControllerState> {
+    usbpeek_root::controller_state(Path::new("/sys/kernel/debug"), &device.path)
 }
 
 /// A device that cannot be opened is shown without its answers.

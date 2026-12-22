@@ -20,11 +20,14 @@ mod meaning;
 mod microsoft;
 mod quantity;
 mod report;
+mod request;
 
 pub use answer::{languages, port_status, string, web_usb_url};
 pub use class::class_name;
 pub use microsoft::microsoft_os;
+pub use quantity::{rate_text, time_text};
 pub use report::report;
+pub use request::request_text;
 
 use functional::Family;
 use layout::{Layout, Repeat, Shape, capability, descriptor};
