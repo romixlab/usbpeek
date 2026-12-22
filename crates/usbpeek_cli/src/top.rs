@@ -2,11 +2,14 @@
 
 use crate::args::{Global, Pace};
 use crate::hint::{self, as_root};
+use crate::history::{BARS, History, PerSecond, per_second};
+use crate::look;
 use crate::source::reader;
 use jiff::Zoned;
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
-use ratatui::text::Line;
+use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::{Line, Span, Text};
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::io::{self, IsTerminal as _, Write as _};
@@ -15,7 +18,7 @@ use std::time::{Duration, Instant};
 use usbpeek::types::{Activity, Bytes, Load, Message, Milliseconds, Snapshot, Traffic};
 use usbpeek::{Reader, activity};
 use usbpeek_root::{Counts, Monitor, load_usbmon};
-use vc_ui::{Exit, escape};
+use vc_ui::{Exit, Paint, escape};
 
 /// What `top` adds as root.
 const WITH_ROOT: &str = "bytes per second in and out, and failed transfers";
@@ -50,7 +53,8 @@ fn print(
             serde_json::to_string(&Message::Activity(activity))?
         } else {
             let gap = if round == 0 { "" } else { "\n" };
-            format!("{gap}{}", table(&activity).join("\n"))
+            let lines: Vec<_> = table(&activity, None, false).iter().map(ToString::to_string).collect();
+            format!("{gap}{}", lines.join("\n"))
         };
         writeln!(io::stdout(), "{text}")?;
         io::stdout().flush()?;
@@ -64,13 +68,14 @@ fn on_screen(
     every: Duration,
     rounds: impl Iterator<Item = u64>,
 ) -> Result<(), Box<dyn Error>> {
-    let mut lines = vec!["measuring ...".to_owned()];
+    let with_color = Paint::stdout().is_on();
+    let mut history = History::default();
+    let mut lines = vec![Line::raw("measuring ...")];
     for _ in rounds {
         let end = Instant::now() + every;
         loop {
             terminal.draw(|frame| {
-                let rows = lines.iter().map(|l| Line::raw(l.as_str()));
-                frame.render_widget(ratatui::text::Text::from_iter(rows), frame.area());
+                frame.render_widget(Text::from(lines.clone()), frame.area());
             })?;
             if !event::poll(end.saturating_duration_since(Instant::now()))? {
                 break;
@@ -84,10 +89,12 @@ fn on_screen(
                 }
             }
         }
-        lines = table(&meter.read()?);
-        lines.push(String::new());
-        lines.extend(meter.note.clone());
-        lines.push("q quit".to_owned());
+        let activity = meter.read()?;
+        history.add(&activity);
+        lines = table(&activity, Some(&history), with_color);
+        lines.push(Line::default());
+        lines.extend(meter.note.clone().map(Line::raw));
+        lines.push(Line::raw("q quit"));
     }
     Ok(())
 }
@@ -146,17 +153,33 @@ fn add_traffic(loads: &mut [Load], now: &Snapshot, counts: &BTreeMap<(u16, u8), 
     }
 }
 
-fn table(activity: &Activity) -> Vec<String> {
-    let per_second = |count: u64| count.saturating_mul(1000) / activity.interval.0.max(1);
-    let rate = |count: u64| usbpeek_decode::rate_text(Bytes(per_second(count)));
-    let has_traffic = activity.devices.iter().any(|load| load.traffic.is_some());
+/// The busiest device first. With a `history` it has the last minute too.
+fn table(activity: &Activity, history: Option<&History>, with_color: bool) -> Vec<Line<'static>> {
+    let color = |color| if with_color { Style::new().fg(color) } else { Style::new() };
+    let rate = |count: u64| usbpeek_decode::rate_text(Bytes(per_second(count, activity).0));
     let row = |load: &Load| {
-        let traffic =
-            load.traffic.map(|t| format!("{:>14}{:>14}{:>8}", rate(t.bytes_in.0), rate(t.bytes_out.0), t.errors));
-        let left = format!("{:>12}{}", per_second(load.transfers), traffic.unwrap_or_default());
-        format!("{left}  {:<12} {}  {}", escape(&load.path), load.id, escape(&load.name))
+        let PerSecond(transfers) = per_second(load.transfers, activity);
+        let busy =
+            if transfers > 0 { color(Color::Green).add_modifier(Modifier::BOLD) } else { color(Color::DarkGray) };
+        let mut spans = vec![Span::styled(format!("{transfers:>12}"), busy)];
+        if let Some(t) = load.traffic {
+            let failed = if t.errors > 0 { color(Color::Red) } else { color(Color::DarkGray) };
+            spans.push(Span::styled(format!("{:>14}", rate(t.bytes_in.0)), color(Color::Cyan)));
+            spans.push(Span::styled(format!("{:>14}", rate(t.bytes_out.0)), color(Color::Magenta)));
+            spans.push(Span::styled(format!("{:>8}", t.errors), failed));
+        }
+        if let Some(history) = history {
+            spans.push(Span::raw("  "));
+            spans.extend(look::bars(history, &load.path, with_color));
+        }
+        spans.push(Span::styled(format!("  {:<12}", escape(&load.path)), color(Color::Cyan)));
+        spans.push(Span::raw(format!(" {}  {}", load.id, escape(&load.name))));
+        Line::from(spans)
     };
+    let has_traffic = activity.devices.iter().any(|load| load.traffic.is_some());
     let traffic = if has_traffic { format!("{:>14}{:>14}{:>8}", "in", "out", "errors") } else { String::new() };
-    let head = format!("{:>12}{traffic}  {:<12} {:<9}  name", "transfers/s", "place", "id");
+    let past = history.map(|_| format!("  {:<BARS$}", "60 readings")).unwrap_or_default();
+    let head = format!("{:>12}{traffic}{past}  {:<12} {:<9}  name", "transfers/s", "place", "id");
+    let head = Line::styled(head, if with_color { Style::new().add_modifier(Modifier::BOLD) } else { Style::new() });
     std::iter::once(head).chain(activity.devices.iter().map(row)).collect()
 }

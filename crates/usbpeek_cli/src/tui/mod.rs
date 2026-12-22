@@ -18,16 +18,20 @@ use std::io::{self, IsTerminal as _};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
-use usbpeek::types::{Change, Snapshot};
-use usbpeek::{Uevents, Watch};
+use usbpeek::types::{Activity, Change, Milliseconds, Snapshot};
+use usbpeek::{Reader, Uevents, Watch, activity};
 use vc_ui::{Exit, Paint};
 
 /// How often to look at the clock while a mark is on a device.
 const TICK: Duration = Duration::from_millis(500);
 
+/// How often the transfers are counted.
+const EVERY: Duration = Duration::from_secs(1);
+
 enum Event {
     Input(Input),
     Tree(Box<Snapshot>, Vec<Change>),
+    Measured(Activity),
     /// The keyboard or the kernel's messages cannot be read any more.
     Failed(Box<dyn Error + Send + Sync>),
 }
@@ -46,8 +50,10 @@ pub(crate) fn run(global: &Global) -> Result<(), Box<dyn Error>> {
     } else {
         let watch = Watch::new(reader(global), Uevents::open()?)?;
         let snapshot = watch.snapshot().clone();
-        let sender = sender.clone();
-        thread::spawn(move || follow(watch, &sender));
+        let (follower, meter) = (sender.clone(), reader(global));
+        thread::spawn(move || follow(watch, &follower));
+        let meter_sender = sender.clone();
+        thread::spawn(move || measure(&meter, &meter_sender));
         snapshot
     };
     thread::spawn(move || listen(&sender));
@@ -68,16 +74,9 @@ fn main_loop(
     let mut view = View::new(Paint::stdout().is_on(), as_root(global, "the host controller, with r"));
     loop {
         terminal.draw(|frame| view.draw(frame, state))?;
-        let event = if state.is_marked() {
-            match events.recv_timeout(TICK) {
-                Err(RecvTimeoutError::Timeout) => {
-                    state.forget(Instant::now());
-                    continue;
-                }
-                other => other?,
-            }
-        } else {
-            events.recv()?
+        let Some(event) = next(events, state.is_marked())? else {
+            state.forget(Instant::now());
+            continue;
         };
         match event {
             Event::Input(Input::Key(key)) if key.kind != KeyEventKind::Release => match state.key(key, view.page()) {
@@ -93,8 +92,41 @@ fn main_loop(
             },
             Event::Input(_) => {}
             Event::Tree(snapshot, changes) => state.update(*snapshot, &changes, Instant::now()),
+            Event::Measured(activity) => state.measured(&activity),
             Event::Failed(error) => return Err(error),
         }
+    }
+}
+
+/// Waits for an event. While a mark is on a device it gives up soon, so that the mark can go.
+fn next(events: &Receiver<Event>, is_marked: bool) -> Result<Option<Event>, Box<dyn Error>> {
+    if !is_marked {
+        return Ok(Some(events.recv()?));
+    }
+    match events.recv_timeout(TICK) {
+        Err(RecvTimeoutError::Timeout) => Ok(None),
+        other => Ok(Some(other?)),
+    }
+}
+
+/// Counts transfers until the view is closed. A reading that fails is left out: the watch reports what lasts.
+fn measure(reader: &Reader, sender: &Sender<Event>) {
+    let mut last = None;
+    loop {
+        let now = reader.snapshot().ok().map(|tree| (tree, Instant::now()));
+        if let (Some((before, since)), Some((tree, at))) = (&last, &now) {
+            let passed = at.duration_since(*since).as_millis();
+            let measured = Activity {
+                time: String::new(),
+                interval: Milliseconds(u64::try_from(passed).unwrap_or(u64::MAX)),
+                devices: activity(before, tree),
+            };
+            if sender.send(Event::Measured(measured)).is_err() {
+                return;
+            }
+        }
+        last = now;
+        thread::sleep(EVERY);
     }
 }
 

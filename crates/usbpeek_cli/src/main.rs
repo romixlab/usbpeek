@@ -3,6 +3,8 @@
 mod args;
 mod diff;
 mod hint;
+mod history;
+mod look;
 mod show;
 mod source;
 mod top;

@@ -6,7 +6,7 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::time::{Duration, Instant};
-use usbpeek::types::Snapshot;
+use usbpeek::types::{Activity, Load, Milliseconds, Snapshot};
 use usbpeek::{Reader, UsbIds, changes};
 use usbpeek_testkit::{DISK, Sysfs, USB_IDS};
 
@@ -141,4 +141,20 @@ fn no_device_at_all() {
     let keys = [KeyCode::Down, KeyCode::Enter, KeyCode::Enter, KeyCode::PageDown, KeyCode::Char('e'), KeyCode::Home];
     press(&mut state, &keys);
     assert!(screen(&mut state, &mut View::new(true, None), 100, 10).contains("USB tree"));
+}
+
+#[test]
+fn the_last_minute_of_a_device_is_beside_it() {
+    let snapshot = read(&Sysfs::desk());
+    let disk = snapshot.devices().into_iter().find(|d| d.path == "1-1.3").expect("the disk").clone();
+    let mut state = State::new(snapshot, false);
+    press(&mut state, &[KeyCode::End]);
+    for transfers in [40, 2000, 0, 0, 0] {
+        let load = Load { path: disk.path.clone(), id: disk.id, name: String::new(), transfers, traffic: None };
+        state.measured(&Activity { time: String::new(), interval: Milliseconds(2000), devices: vec![load] });
+    }
+    let wide = screen(&mut state, &mut View::new(true, None), 200, 24);
+    assert!(wide.contains(" ▅▁│") && wide.contains("1-1.3: 0 transfers/s"), "{wide}");
+    let narrow = screen(&mut state, &mut View::new(true, None), 40, 24);
+    assert!(!narrow.contains('▅'), "{narrow}");
 }
