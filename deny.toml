@@ -1,0 +1,18 @@
+[graph]
+all-features = true
+
+[licenses]
+allow = ["Apache-2.0", "MIT", "Unicode-3.0"]
+
+[bans]
+multiple-versions = "deny"
+skip = [
+  { crate = "windows-sys@0.61", reason = "in the lock file only: errno's requirement, never built on Linux" },
+  { crate = "windows-link@0.2", reason = "in the lock file only: comes with windows-sys 0.61" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+# the generic CLI parts
+allow-git = ["https://github.com/vhrdtech/vhrd_cli"]

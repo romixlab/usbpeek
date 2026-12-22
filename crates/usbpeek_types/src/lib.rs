@@ -1,0 +1,451 @@
+//! The JSON that usbpeek writes, as serde types.
+//!
+//! A [`Snapshot`] is the whole tree at one moment. A [`Detail`] is one device with its descriptors decoded.
+//! Readers ignore fields they do not know; [`SCHEMA`] changes only when a field changes its meaning or goes away.
+
+use serde::{Deserialize, Serialize};
+use std::fmt;
+use std::str::FromStr;
+
+/// The version of this JSON contract.
+pub const SCHEMA: u32 = 1;
+
+/// The USB tree at one moment.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Snapshot {
+    /// [`SCHEMA`] of the writer.
+    pub schema: u32,
+    /// The usbpeek version that wrote it.
+    pub version: String,
+    /// The root hubs, by bus number. Everything else hangs off their ports.
+    pub root_hubs: Vec<Device>,
+}
+
+impl Snapshot {
+    /// Every device, a parent before its children.
+    pub fn devices(&self) -> Vec<&Device> {
+        let mut out = Vec::new();
+        for hub in &self.root_hubs {
+            hub.collect(&mut out);
+        }
+        out
+    }
+
+    /// Every device by mutable reference, handed to `change` one at a time.
+    pub fn for_each_mut(&mut self, change: &mut impl FnMut(&mut Device)) {
+        for hub in &mut self.root_hubs {
+            hub.for_each_mut(change);
+        }
+    }
+}
+
+/// One device with its descriptors decoded.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Detail {
+    /// [`SCHEMA`] of the writer.
+    pub schema: u32,
+    /// The usbpeek version that wrote it.
+    pub version: String,
+    /// The device and what hangs off it.
+    pub device: Device,
+    /// The device descriptor and the configurations, nested.
+    pub descriptors: Vec<Block>,
+    /// The binary device object store: what the device can do beyond USB 2.0.
+    pub bos: Vec<Block>,
+}
+
+/// A device, a hub or a root hub.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Device {
+    /// The place in the tree as the kernel names it: `1-1.2`, or `usb1` for a root hub.
+    pub path: String,
+    /// What it is in the tree.
+    pub kind: Kind,
+    /// The bus number.
+    pub bus: u16,
+    /// The address on the bus; a new one at every plug.
+    pub address: u8,
+    /// Vendor and product id.
+    pub id: UsbId,
+    /// The best name there is: the device's own, else the one from usb.ids, else its class.
+    pub name: String,
+    /// The manufacturer string of the device.
+    pub manufacturer: Option<String>,
+    /// The product string of the device.
+    pub product: Option<String>,
+    /// The serial number of the device.
+    pub serial: Option<String>,
+    /// The vendor's name in usb.ids.
+    pub vendor_name: Option<String>,
+    /// The product's name in usb.ids.
+    pub product_name: Option<String>,
+    /// The device class.
+    pub class: Class,
+    /// The USB version the device reports, such as `2.10`.
+    pub usb_version: String,
+    /// The release number of the device itself (`bcdDevice`).
+    pub device_version: String,
+    /// The speed it runs at.
+    pub speed: Option<Speed>,
+    /// The higher speed it could run at, when it runs below that.
+    pub capable_of: Option<Speed>,
+    /// The most current it says it draws from the bus.
+    #[serde(rename = "max_power_ma")]
+    pub max_power: Option<Milliamps>,
+    /// Whether it says it has a supply of its own.
+    pub self_powered: Option<bool>,
+    /// Whether it can be unplugged.
+    pub removable: Removable,
+    /// Runtime power management: `active`, `suspended`.
+    pub power_state: Option<String>,
+    /// The transfers the kernel has started for it so far.
+    pub urbs: Option<u64>,
+    /// The device file of the device as a whole, `/dev/bus/usb/BBB/DDD`.
+    pub node: String,
+    /// The interfaces of the active configuration.
+    pub interfaces: Vec<Interface>,
+    /// The ports of a hub, empty ones included.
+    pub ports: Vec<Port>,
+    /// The descriptors as the device sent them.
+    pub raw: Raw,
+}
+
+impl Device {
+    fn collect<'a>(&'a self, out: &mut Vec<&'a Self>) {
+        out.push(self);
+        for child in self.children() {
+            child.collect(out);
+        }
+    }
+
+    fn for_each_mut(&mut self, change: &mut impl FnMut(&mut Self)) {
+        change(self);
+        for port in &mut self.ports {
+            if let Some(child) = &mut port.device {
+                child.for_each_mut(change);
+            }
+        }
+    }
+
+    /// The devices on its ports.
+    pub fn children(&self) -> impl Iterator<Item = &Self> {
+        self.ports.iter().filter_map(|p| p.device.as_deref())
+    }
+}
+
+/// What a device is in the tree.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    /// The hub inside a host controller.
+    RootHub,
+    /// A hub.
+    Hub,
+    /// Anything else.
+    Device,
+}
+
+/// Whether a device can be unplugged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Removable {
+    /// It sits in a socket.
+    Removable,
+    /// It is built in.
+    Fixed,
+    /// The firmware does not say.
+    Unknown,
+}
+
+/// A port of a hub.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Port {
+    /// The port number, from 1.
+    pub number: u8,
+    /// The kernel's state of the port: `not attached`, `configured`, ...
+    pub state: Option<String>,
+    /// How devices connect to it: `hotplug`, `hardwired`, `not used`.
+    pub connect_type: Option<String>,
+    /// How often the hub reported too much current on it.
+    pub over_current_count: Option<u32>,
+    /// The same socket's port on the bus of the other generation, such as `usb2-port1`.
+    pub peer: Option<String>,
+    /// What is plugged in.
+    pub device: Option<Box<Device>>,
+}
+
+/// An interface of a device.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Interface {
+    /// `bInterfaceNumber`.
+    pub number: u8,
+    /// The active alternate setting.
+    pub alternate: u8,
+    /// The interface class.
+    pub class: Class,
+    /// The interface's own name.
+    pub name: Option<String>,
+    /// The kernel driver bound to it.
+    pub driver: Option<String>,
+    /// What the driver made of it: device files and network interfaces.
+    pub nodes: Vec<Node>,
+}
+
+/// Something the kernel made from an interface.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Node {
+    /// The kernel subsystem: `tty`, `block`, `net`, `hidraw`, ...
+    pub subsystem: String,
+    /// The device file (`/dev/ttyACM0`), or the name of a network interface.
+    pub name: String,
+}
+
+/// The descriptors as the device sent them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Raw {
+    /// The device descriptor, then every configuration.
+    pub descriptors: Hex,
+    /// The binary device object store; empty when the device has none.
+    pub bos: Hex,
+}
+
+/// A class triple with its name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Class {
+    /// The class code.
+    pub code: u8,
+    /// The subclass code.
+    pub subclass: u8,
+    /// The protocol code.
+    pub protocol: u8,
+    /// What the three mean.
+    pub name: String,
+}
+
+/// A current in milliamperes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Milliamps(pub u16);
+
+impl fmt::Display for Milliamps {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} mA", self.0)
+    }
+}
+
+/// The signalling speed of a device, slowest first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Speed {
+    /// Low speed.
+    #[serde(rename = "1.5M")]
+    Low,
+    /// Full speed.
+    #[serde(rename = "12M")]
+    Full,
+    /// High speed.
+    #[serde(rename = "480M")]
+    High,
+    /// `SuperSpeed`.
+    #[serde(rename = "5G")]
+    Super,
+    /// `SuperSpeed+` at 10 Gbit/s.
+    #[serde(rename = "10G")]
+    SuperPlus,
+    /// `SuperSpeed+` on two lanes.
+    #[serde(rename = "20G")]
+    SuperPlusBy2,
+}
+
+impl Speed {
+    /// The short form, in bits per second.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Low => "1.5M",
+            Self::Full => "12M",
+            Self::High => "480M",
+            Self::Super => "5G",
+            Self::SuperPlus => "10G",
+            Self::SuperPlusBy2 => "20G",
+        }
+    }
+}
+
+impl fmt::Display for Speed {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.label())
+    }
+}
+
+/// Vendor and product id, written `c0de:cafe`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(into = "String", try_from = "String")]
+pub struct UsbId {
+    /// The vendor id.
+    pub vendor: u16,
+    /// The product id.
+    pub product: u16,
+}
+
+impl fmt::Display for UsbId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:04x}:{:04x}", self.vendor, self.product)
+    }
+}
+
+impl From<UsbId> for String {
+    fn from(id: UsbId) -> Self {
+        id.to_string()
+    }
+}
+
+/// A text that is not `VVVV:PPPP` in hex.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BadUsbId(String);
+
+impl fmt::Display for BadUsbId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:?} is not a USB id such as c0de:cafe", self.0)
+    }
+}
+
+impl std::error::Error for BadUsbId {}
+
+impl FromStr for UsbId {
+    type Err = BadUsbId;
+
+    fn from_str(text: &str) -> Result<Self, BadUsbId> {
+        let number = |s: &str| {
+            let hex = s.len() == 4 && s.bytes().all(|b| b.is_ascii_hexdigit());
+            hex.then(|| u16::from_str_radix(s, 16).ok()).flatten()
+        };
+        text.split_once(':')
+            .and_then(|(v, p)| Some(Self { vendor: number(v)?, product: number(p)? }))
+            .ok_or_else(|| BadUsbId(text.to_owned()))
+    }
+}
+
+impl TryFrom<String> for UsbId {
+    type Error = BadUsbId;
+
+    fn try_from(text: String) -> Result<Self, BadUsbId> {
+        text.parse()
+    }
+}
+
+/// Bytes, written as one hex string.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(into = "String", try_from = "String")]
+pub struct Hex(pub Vec<u8>);
+
+impl fmt::Display for Hex {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.iter().try_for_each(|b| write!(f, "{b:02x}"))
+    }
+}
+
+impl From<Hex> for String {
+    fn from(hex: Hex) -> Self {
+        hex.to_string()
+    }
+}
+
+/// A text that is not pairs of hex digits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BadHex;
+
+impl fmt::Display for BadHex {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("not a string of hex byte pairs")
+    }
+}
+
+impl std::error::Error for BadHex {}
+
+impl TryFrom<String> for Hex {
+    type Error = BadHex;
+
+    fn try_from(text: String) -> Result<Self, BadHex> {
+        let digit = |b: u8| char::from(b).to_digit(16).and_then(|d| u8::try_from(d).ok()).ok_or(BadHex);
+        let (pairs, rest) = text.as_bytes().as_chunks::<2>();
+        if !rest.is_empty() {
+            return Err(BadHex);
+        }
+        let bytes = pairs.iter().map(|[high, low]| Ok(digit(*high)? << 4 | digit(*low)?));
+        bytes.collect::<Result<_, _>>().map(Self)
+    }
+}
+
+/// A decoded descriptor with the ones that belong to it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Block {
+    /// What it is: `Device`, `Interface`, `Endpoint`, ...
+    pub name: String,
+    /// `bDescriptorType`; 0 for bytes that are no descriptor.
+    #[serde(rename = "type")]
+    pub kind: u8,
+    /// Where it starts in the raw bytes.
+    pub offset: usize,
+    /// Its own length in bytes, without the children.
+    // spirit-level: allow(C0033) a slice length: it indexes the raw bytes
+    pub length: usize,
+    /// Its fields, in order.
+    pub fields: Vec<Field>,
+    /// What is wrong with it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
+    /// The descriptors that belong to it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<Self>,
+}
+
+/// A field of a descriptor.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Field {
+    /// The name in the USB specification.
+    pub name: String,
+    /// Where it starts in the raw bytes.
+    pub offset: usize,
+    /// Its length in bytes.
+    // spirit-level: allow(C0033) a slice length: it indexes the raw bytes
+    pub length: usize,
+    /// The number it holds, unless it is longer than 8 bytes.
+    pub value: Option<u64>,
+    /// What the value means.
+    pub text: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ids_are_written_as_people_write_them() {
+        let id = UsbId { vendor: 0xc0de, product: 0x12 };
+        assert_eq!(serde_json::to_string(&id).unwrap(), r#""c0de:0012""#);
+        assert_eq!("C0DE:0012".parse(), Ok(id));
+        for bad in ["", "c0de", "c0de:", "c0de:12", "c0de:+012", "c0de:00122"] {
+            assert!(bad.parse::<UsbId>().is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn hex_reads_back_and_rejects_the_rest() {
+        let hex = Hex(vec![0x12, 0x01, 0xff]);
+        let json = serde_json::to_string(&hex).unwrap();
+        assert_eq!(json, r#""1201ff""#);
+        assert_eq!(serde_json::from_str::<Hex>(&json).unwrap(), hex);
+        assert!(serde_json::from_str::<Hex>(r#""123""#).is_err());
+        assert!(serde_json::from_str::<Hex>(r#""zz""#).is_err());
+        assert!(serde_json::from_str::<Hex>(r#""é""#).is_err());
+    }
+
+    #[test]
+    fn speeds_are_in_order_and_named_alike_in_json() {
+        use Speed::{Full, High, Low, Super, SuperPlus, SuperPlusBy2};
+        let all = [Low, Full, High, Super, SuperPlus, SuperPlusBy2];
+        assert!(all.is_sorted());
+        for speed in all {
+            assert_eq!(serde_json::to_string(&speed).unwrap(), format!("\"{speed}\""));
+        }
+    }
+}

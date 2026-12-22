@@ -1,0 +1,146 @@
+//! One device in full, as text.
+
+use crate::source::title;
+use std::fmt::Write as _;
+use usbpeek::types::{Block, Detail, Device, Field, Hex, Interface, Removable};
+use vc_ui::{HEADING, Paint, escape};
+
+/// The columns of the field names, and of their raw values.
+const NAME_WIDTH: usize = 30;
+const VALUE_WIDTH: usize = 12;
+
+const BYTES_PER_LINE: usize = 16;
+
+pub(crate) fn draw(detail: &Detail, raw: bool, paint: Paint) -> String {
+    let device = &detail.device;
+    let mut page = Page { paint, raw: raw.then_some(&device.raw.descriptors), text: String::new() };
+    page.line(0, &format!("{} {}", paint.id(&escape(&device.path)), paint.paint(HEADING, &escape(&title(device)))));
+    page.summary(device);
+    if !device.interfaces.is_empty() {
+        page.heading("Interfaces");
+        for interface in &device.interfaces {
+            page.interface(interface);
+        }
+    }
+    page.heading("Descriptors");
+    page.blocks(&detail.descriptors, 1);
+    if !detail.bos.is_empty() {
+        page.heading("Capabilities (BOS)");
+        page.raw = raw.then_some(&device.raw.bos);
+        page.blocks(&detail.bos, 1);
+    }
+    page.text
+}
+
+struct Page<'a> {
+    paint: Paint,
+    /// The bytes to print beside the fields, when asked for.
+    raw: Option<&'a Hex>,
+    text: String,
+}
+
+impl Page<'_> {
+    fn line(&mut self, depth: usize, line: &str) {
+        writeln!(self.text, "{}{line}", "  ".repeat(depth)).expect("a String takes every write");
+    }
+
+    fn heading(&mut self, text: &str) {
+        self.text.push('\n');
+        self.line(0, &self.paint.paint(HEADING, text));
+    }
+
+    /// A name and what it is; nothing when that is not known.
+    fn fact(&mut self, name: &str, value: Option<impl AsRef<str>>) {
+        if let Some(value) = value {
+            self.line(1, &format!("{name:<14}{}", escape(value.as_ref())));
+        }
+    }
+
+    fn summary(&mut self, device: &Device) {
+        self.fact("Id", Some(device.id.to_string()));
+        self.fact("Manufacturer", device.manufacturer.as_ref());
+        self.fact("Product", device.product.as_ref());
+        self.fact("Serial", device.serial.as_ref());
+        let known = [&device.vendor_name, &device.product_name].map(|n| n.as_deref());
+        let known: Vec<_> = known.into_iter().flatten().collect();
+        self.fact("In usb.ids", (!known.is_empty()).then(|| known.join(", ")));
+        self.fact("Class", Some(&device.class.name));
+        self.fact("Version", Some(format!("USB {}, device {}", device.usb_version, device.device_version)));
+        self.fact("Speed", device.speed.map(|s| s.to_string()));
+        if let Some(fastest) = device.capable_of {
+            let note = format!("the device can do {fastest}: check the cable, the port and the hubs between");
+            self.line(1, &format!("{:<14}{}", "", self.paint.warn(&note)));
+        }
+        let own = match device.self_powered {
+            Some(true) => ", has its own supply",
+            _ => "",
+        };
+        self.fact("Power", device.max_power.map(|p| format!("up to {p} from the bus{own}")));
+        self.fact("Power state", device.power_state.as_ref());
+        let socket = match device.removable {
+            Removable::Removable => Some("can be unplugged"),
+            Removable::Fixed => Some("built in"),
+            Removable::Unknown => None,
+        };
+        self.fact("Socket", socket);
+        self.fact("Transfers", device.urbs.map(|n| format!("{n} since it was plugged in")));
+        self.fact("Device file", Some(&device.node));
+        if !device.ports.is_empty() {
+            let taken = device.children().count();
+            self.fact("Ports", Some(format!("{}, {taken} in use", device.ports.len())));
+        }
+    }
+
+    fn interface(&mut self, interface: &Interface) {
+        let name = interface.name.as_ref().map(|n| format!(" \"{}\"", escape(n))).unwrap_or_default();
+        let driver = match &interface.driver {
+            Some(driver) => escape(driver).into_owned(),
+            None => self.paint.dim("no driver"),
+        };
+        self.line(1, &format!("{} {}{name}  {driver}", interface.number, interface.class.name));
+        for node in &interface.nodes {
+            let subsystem = self.paint.dim(&escape(&node.subsystem));
+            self.line(3, &format!("{}  {subsystem}", escape(&node.name)));
+        }
+    }
+
+    fn blocks(&mut self, blocks: &[Block], depth: usize) {
+        for block in blocks {
+            self.line(depth, &self.paint.paint(HEADING, &escape(&block.name)));
+            for warning in &block.warnings {
+                self.line(depth + 1, &self.paint.warn(&escape(warning)));
+            }
+            self.bytes(block, depth + 1);
+            // the length and the type head every descriptor: its name says both
+            let all = self.raw.is_some();
+            for field in block.fields.iter().filter(|f| all || !is_header(f)) {
+                self.field(field, depth + 1);
+            }
+            self.blocks(&block.children, depth + 1);
+        }
+    }
+
+    fn bytes(&mut self, block: &Block, depth: usize) {
+        let bytes = self.raw.and_then(|raw| raw.0.get(block.offset..)?.get(..block.length));
+        for (n, line) in bytes.unwrap_or_default().chunks(BYTES_PER_LINE).enumerate() {
+            let hex: Vec<_> = line.iter().map(|b| format!("{b:02x}")).collect();
+            let at = block.offset + n * BYTES_PER_LINE;
+            self.line(depth, &self.paint.dim(&format!("{at:04x}  {}", hex.join(" "))));
+        }
+    }
+
+    fn field(&mut self, field: &Field, depth: usize) {
+        let value = match field.value {
+            Some(value) => value.to_string(),
+            None => format!("{} bytes", field.length),
+        };
+        let indent = NAME_WIDTH.saturating_sub(depth * 2);
+        let text = field.text.as_deref().map(escape).unwrap_or_default();
+        let line = format!("{:<indent$}{value:<VALUE_WIDTH$}{text}", escape(&field.name));
+        self.line(depth, line.trim_end());
+    }
+}
+
+fn is_header(field: &Field) -> bool {
+    matches!(field.name.as_str(), "bLength" | "bDescriptorType")
+}

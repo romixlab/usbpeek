@@ -1,0 +1,62 @@
+//! The USB tree of a Linux PC, read from sysfs: no root, no libusb, and nothing is sent to a device.
+//!
+//! ```no_run
+//! let snapshot = usbpeek::Reader::system().snapshot()?;
+//! for device in snapshot.devices() {
+//!     println!("{} {} {}", device.path, device.id, device.name);
+//! }
+//! # Ok::<(), usbpeek::Error>(())
+//! ```
+//!
+//! [`find`] picks devices by what a person types, [`detail`] decodes the descriptors of one, and [`redact`] takes out
+//! what tells one unit from another.
+
+mod error;
+mod ids;
+mod nodes;
+mod reader;
+mod select;
+mod strings;
+
+pub use error::Error;
+pub use ids::UsbIds;
+pub use reader::Reader;
+pub use select::find;
+pub use usbpeek_types as types;
+
+use types::{Detail, Device, SCHEMA, Snapshot};
+
+/// The version of this crate, as snapshots carry it.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// What stands in place of a serial number after [`redact`].
+pub const REDACTED: &str = "redacted";
+
+/// One device with its descriptors decoded, and the strings the kernel read put where the descriptors name them.
+pub fn detail(device: &Device) -> Detail {
+    let mut descriptors = usbpeek_decode::descriptors(&device.raw.descriptors.0, device.speed);
+    strings::fill(&mut descriptors, device);
+    Detail {
+        schema: SCHEMA,
+        version: VERSION.to_owned(),
+        descriptors,
+        bos: usbpeek_decode::bos(&device.raw.bos.0),
+        device: device.clone(),
+    }
+}
+
+/// Takes out what tells one unit from another: serial numbers, container ids and network names made of a MAC address.
+pub fn redact(snapshot: &mut Snapshot) {
+    snapshot.for_each_mut(&mut |device| {
+        if let Some(serial) = &mut device.serial {
+            REDACTED.clone_into(serial);
+        }
+        for range in usbpeek_decode::container_ids(&device.raw.bos.0) {
+            device.raw.bos.0[range].fill(0);
+        }
+        let nodes = device.interfaces.iter_mut().flat_map(|i| &mut i.nodes);
+        for node in nodes.filter(|n| n.subsystem == "net" && n.name.starts_with("enx")) {
+            node.name = format!("enx-{REDACTED}");
+        }
+    });
+}

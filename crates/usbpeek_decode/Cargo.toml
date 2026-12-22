@@ -1,0 +1,17 @@
+[package]
+name = "usbpeek_decode"
+description = "USB descriptors from bytes to named fields with their meaning; bad input becomes a warning, never an error"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# the first release to crates.io turns this on
+publish = false
+
+[dependencies]
+usbpeek_types.workspace = true
+
+[lints]
+workspace = true

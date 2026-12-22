@@ -1,0 +1,2 @@
+# spirit_level configuration: https://github.com/romixlab/spirit_level (book: configuration)
+extends = ["small-workspace", "ai"]

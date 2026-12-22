@@ -1,0 +1,4 @@
+[profile.default]
+fail-fast = false
+# A test still running this long is hung: warn at the period, kill after four of them.
+slow-timeout = { period = "15s", terminate-after = 4 }

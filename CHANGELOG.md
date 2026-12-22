@@ -1,0 +1,15 @@
+# Changelog
+
+The format follows [Keep a Changelog](https://keepachangelog.com/), versions follow [Semantic Versioning](https://semver.org/). Ids refer to [FEATURES.md](FEATURES.md).
+
+## [Unreleased]
+
+### Added
+
+- `usbpeek` prints the USB tree with ids, speeds, drivers and device files (TREE-1).
+- Marks for a USB 3 device at USB 2 speed and for a port that reported too much current (TREE-2).
+- `usbpeek show DEVICE` prints one device in full; `--raw` adds the bytes (SHOW-1).
+- Standard descriptors and device capabilities decoded, with a warning where one is malformed (DEC-1).
+- `--json` for the tree and for one device; `--from FILE` reads a saved tree (JSON-1).
+- `--redact` takes out serial numbers, container ids and network hardware addresses (JSON-2).
+- Completion of the connected devices in bash, zsh and fish (CLI-1).

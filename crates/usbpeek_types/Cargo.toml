@@ -1,0 +1,20 @@
+[package]
+name = "usbpeek_types"
+description = "The JSON that usbpeek writes, as serde types: the USB tree, its ports and devices, and decoded descriptors"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# the first release to crates.io turns this on
+publish = false
+
+[dependencies]
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

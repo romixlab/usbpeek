@@ -1,0 +1,21 @@
+[package]
+name = "usbpeek"
+description = "The live USB tree of a Linux PC from sysfs, without root and without libusb"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# the first release to crates.io turns this on
+publish = false
+
+[dependencies]
+usbpeek_decode.workspace = true
+usbpeek_types.workspace = true
+
+[dev-dependencies]
+usbpeek_testkit.workspace = true
+
+[lints]
+workspace = true

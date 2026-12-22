@@ -1,0 +1,34 @@
+[package]
+name = "usbpeek_cli"
+description = "The usbpeek command: the USB tree and every descriptor of a device, for people and as JSON"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# the first release to crates.io turns this on
+publish = false
+
+[[bin]]
+name = "usbpeek"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+clap_complete.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+usbpeek.workspace = true
+vc_build.workspace = true
+vc_complete.workspace = true
+vc_ui.workspace = true
+
+[build-dependencies]
+vc_build.workspace = true
+
+[dev-dependencies]
+usbpeek_testkit.workspace = true
+
+[lints]
+workspace = true

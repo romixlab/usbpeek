@@ -1,0 +1,35 @@
+//! What can go wrong while reading the tree.
+
+use std::fmt;
+use std::io;
+use std::path::PathBuf;
+
+/// The tree could not be read at all. A device that goes away meanwhile is no error: it is left out.
+#[derive(Debug)]
+pub enum Error {
+    /// The folder of USB devices could not be listed.
+    Devices {
+        /// The folder.
+        path: PathBuf,
+        /// Why not.
+        source: io::Error,
+    },
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self::Devices { path, source } = self;
+        write!(f, "cannot list the USB devices in {}", path.display())?;
+        if source.kind() == io::ErrorKind::NotFound {
+            f.write_str(": the kernel has no USB support loaded, or this is not a sysfs")?;
+        }
+        Ok(())
+    }
+}
+
+impl std::error::Error for Error {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        let Self::Devices { source, .. } = self;
+        Some(source)
+    }
+}

@@ -1,0 +1,5 @@
+# usbpeek's binkeep set, in a user's scope: `just install` puts this file in place and installs from target/deploy
+
+[[set.usbpeek.bin]]
+name = "usbpeek"
+kind = "cli"
