@@ -30,6 +30,10 @@ pub(crate) fn draw(detail: &Detail, raw: bool, paint: Paint) -> String {
         page.raw = raw.then_some(&device.raw.bos);
         page.blocks(&detail.bos, 1);
     }
+    for report in &detail.reports {
+        page.heading(&format!("HID report descriptor of interface {}", report.interface));
+        page.items(&report.items, 1);
+    }
     page.text
 }
 
@@ -118,6 +122,21 @@ impl Page<'_> {
                 self.field(field, depth + 1);
             }
             self.blocks(&block.children, depth + 1);
+        }
+    }
+
+    /// The items of a HID report descriptor, one a line.
+    fn items(&mut self, items: &[Block], depth: usize) {
+        for item in items {
+            let data = item.fields.get(1);
+            let number = data.and_then(|d| d.value).map(|v| v.to_string()).unwrap_or_default();
+            let text = data.and_then(|d| d.text.as_deref()).map_or(number, |t| escape(t).into_owned());
+            let indent = NAME_WIDTH.saturating_sub(depth * 2);
+            self.line(depth, format!("{:<indent$}{text}", escape(&item.name)).trim_end());
+            for warning in &item.warnings {
+                self.line(depth + 1, &self.paint.warn(&escape(warning)));
+            }
+            self.items(&item.children, depth + 1);
         }
     }
 

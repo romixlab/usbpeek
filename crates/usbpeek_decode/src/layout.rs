@@ -1,5 +1,6 @@
 //! The fields of each descriptor, in the order and with the names of the USB specifications.
 
+use crate::functional::{HUB, HUB_3};
 use crate::meaning::Meaning::{
     self, Address, Attributes, Bcd, ClassCode, ConfigurationAttributes, Current, Descriptor, Extension, Id, Interval,
     Number, PacketSize, PacketSize0, Protocol, Speeds, Subclass, Text, Uuid,
@@ -7,6 +8,39 @@ use crate::meaning::Meaning::{
 
 /// The name, the length in bytes and the meaning of each field.
 pub(crate) type Layout = &'static [(&'static str, usize, Meaning)];
+
+/// What follows the fixed fields, as often as something says.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Repeat {
+    None,
+    /// As often as it fits before the tail.
+    Fit(Layout),
+    /// As often as the number read last says.
+    Counted(Layout),
+    /// Fields of as many bytes as the number read last says, as often as they fit before the tail.
+    Sized(&'static str),
+    /// One field of as many bytes as the number read last says.
+    Once(&'static str),
+}
+
+/// The name and the fields of one descriptor.
+#[derive(Clone, Debug)]
+pub(crate) struct Shape {
+    pub(crate) name: String,
+    /// The fixed fields, header included.
+    pub(crate) fields: [Layout; 4],
+    pub(crate) repeat: Repeat,
+    /// The fields after the repeated ones.
+    pub(crate) tail: Layout,
+    /// Fields that only some versions of the specification have.
+    pub(crate) optional: Layout,
+}
+
+impl Shape {
+    pub(crate) const fn new(name: String, [a, b, c]: [Layout; 3]) -> Self {
+        Self { name, fields: [HEADER, a, b, c], repeat: Repeat::None, tail: UNKNOWN, optional: UNKNOWN }
+    }
+}
 
 const HEADER: Layout = &[("bLength", 1, Number), ("bDescriptorType", 1, Descriptor)];
 
@@ -50,6 +84,9 @@ const ENDPOINT: Layout = &[
     ("wMaxPacketSize", 2, PacketSize),
     ("bInterval", 1, Interval),
 ];
+
+/// The endpoints of USB audio 1.0 have two bytes more.
+const AUDIO_ENDPOINT: Layout = &[("bRefresh", 1, Number), ("bSynchAddress", 1, Address)];
 
 const ASSOCIATION: Layout = &[
     ("bFirstInterface", 1, Number),
@@ -120,8 +157,12 @@ const TYPE_NAMES: &[(u8, &str)] = &[
     (11, "Interface association"),
     (15, "Binary device object store"),
     (16, "Device capability"),
+    (0x22, "HID report"),
+    (0x23, "HID physical"),
     (0x24, "Class-specific interface"),
     (0x25, "Class-specific endpoint"),
+    (0x29, "Hub"),
+    (0x2a, "SuperSpeed hub"),
     (0x30, "SuperSpeed endpoint companion"),
     (0x31, "SuperSpeedPlus isochronous endpoint companion"),
 ];
@@ -140,7 +181,7 @@ pub(crate) fn type_name(kind: u8) -> String {
 }
 
 /// The name and the fields of a descriptor of this type.
-pub(crate) fn descriptor(kind: u8) -> (String, [Layout; 4]) {
+pub(crate) fn descriptor(kind: u8) -> Shape {
     let fields = match kind {
         1 => DEVICE,
         2 => CONFIGURATION,
@@ -148,15 +189,18 @@ pub(crate) fn descriptor(kind: u8) -> (String, [Layout; 4]) {
         5 => ENDPOINT,
         11 => ASSOCIATION,
         15 => BOS,
+        0x29 | 0x2a => HUB,
         0x30 => COMPANION,
         0x31 => ISOCHRONOUS_COMPANION,
         _ => UNKNOWN,
     };
-    (type_name(kind), [HEADER, fields, UNKNOWN, UNKNOWN])
+    let rest = if kind == 0x2a { HUB_3 } else { UNKNOWN };
+    let shape = Shape::new(type_name(kind), [fields, rest, UNKNOWN]);
+    Shape { optional: if kind == 5 { AUDIO_ENDPOINT } else { UNKNOWN }, ..shape }
 }
 
 /// The name and the fields of a device capability, by its type and, for a platform capability, its UUID.
-pub(crate) fn capability(bytes: &[u8]) -> (String, [Layout; 4]) {
+pub(crate) fn capability(bytes: &[u8]) -> Shape {
     let platform = bytes.get(4..20);
     let (name, fields, data) = match bytes.get(2) {
         Some(2) => ("USB 2.0 extension", EXTENSION, UNKNOWN),
@@ -171,10 +215,10 @@ pub(crate) fn capability(bytes: &[u8]) -> (String, [Layout; 4]) {
         Some(0x0b) => ("Precision time measurement", UNKNOWN, UNKNOWN),
         Some(0x0d) => ("Billboard capability", UNKNOWN, UNKNOWN),
         Some(0x10) => ("Configuration summary", UNKNOWN, UNKNOWN),
-        Some(kind) => return (format!("Device capability (0x{kind:02x})"), [HEADER, CAPABILITY, UNKNOWN, UNKNOWN]),
+        Some(kind) => return Shape::new(format!("Device capability (0x{kind:02x})"), [CAPABILITY, UNKNOWN, UNKNOWN]),
         None => ("Device capability", UNKNOWN, UNKNOWN),
     };
-    (name.to_owned(), [HEADER, CAPABILITY, fields, data])
+    Shape::new(name.to_owned(), [CAPABILITY, fields, data])
 }
 
 /// The name of a platform capability's UUID.

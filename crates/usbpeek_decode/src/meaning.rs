@@ -48,6 +48,24 @@ pub(crate) enum Meaning {
     Sublink,
     /// A UUID in Microsoft's byte order.
     Uuid,
+    /// A frequency.
+    Hertz,
+    /// A time.
+    Millis,
+    /// The time between two video frames, in 100 ns.
+    FrameInterval,
+    /// What an audio terminal stands for.
+    AudioTerminal,
+    /// What a video terminal stands for.
+    VideoTerminal,
+    /// The coding of an audio stream.
+    FormatTag,
+    /// What a serial port can be told.
+    SerialControls,
+    /// How a serial port handles calls.
+    CallManagement,
+    /// What a firmware update can do.
+    DfuAttributes,
 }
 
 /// What earlier fields say about later ones.
@@ -86,9 +104,107 @@ impl Meaning {
             Self::Speeds => speeds(value),
             Self::Sublink => sublink(value),
             Self::Uuid => uuid(bytes),
-            _ => return context.text(self, byte, value),
+            _ => return context.text(self, byte, value).or_else(|| self.class_text(byte, value)),
         })
     }
+}
+
+impl Meaning {
+    /// The words for the fields of class-specific descriptors.
+    fn class_text(self, byte: u8, value: u64) -> Option<String> {
+        let name = |names: &[(u64, &str)]| names.iter().find(|(code, _)| *code == value).map(|(_, n)| (*n).to_owned());
+        match self {
+            Self::Hertz => Some(format!("{value} Hz")),
+            Self::Millis => Some(format!("{value} ms")),
+            Self::FrameInterval => frame_rate(value),
+            Self::AudioTerminal => name(AUDIO_TERMINALS),
+            Self::VideoTerminal => name(VIDEO_TERMINALS),
+            Self::FormatTag => name(FORMAT_TAGS),
+            Self::SerialControls => {
+                Some(bits(byte, &["comm features", "line coding and state", "break", "notifications"]))
+            }
+            Self::CallManagement => Some(bits(byte, &["handles calls itself", "calls over the data interface"])),
+            Self::DfuAttributes => {
+                Some(bits(byte, &["download", "upload", "manifestation tolerant", "detaches by itself"]))
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Universal Serial Bus Device Class Definition for Terminal Types 1.0.
+const AUDIO_TERMINALS: &[(u64, &str)] = &[
+    (0x0100, "USB, undefined"),
+    (0x0101, "USB streaming"),
+    (0x01ff, "USB, vendor-specific"),
+    (0x0200, "input, undefined"),
+    (0x0201, "microphone"),
+    (0x0202, "desktop microphone"),
+    (0x0203, "personal microphone"),
+    (0x0204, "omnidirectional microphone"),
+    (0x0205, "microphone array"),
+    (0x0206, "processing microphone array"),
+    (0x0300, "output, undefined"),
+    (0x0301, "speaker"),
+    (0x0302, "headphones"),
+    (0x0303, "head-mounted display"),
+    (0x0304, "desktop speaker"),
+    (0x0305, "room speaker"),
+    (0x0306, "communication speaker"),
+    (0x0307, "low-frequency speaker"),
+    (0x0400, "bidirectional, undefined"),
+    (0x0401, "handset"),
+    (0x0402, "headset"),
+    (0x0403, "speakerphone"),
+    (0x0404, "echo-suppressing speakerphone"),
+    (0x0405, "echo-canceling speakerphone"),
+    (0x0501, "phone line"),
+    (0x0601, "analog connector"),
+    (0x0602, "digital audio interface"),
+    (0x0603, "line connector"),
+    (0x0605, "S/PDIF"),
+];
+
+/// Device Class Definition for Video Devices 1.5, table B-1 to B-4.
+const VIDEO_TERMINALS: &[(u64, &str)] = &[
+    (0x0100, "USB, vendor-specific"),
+    (0x0101, "USB streaming"),
+    (0x0200, "input, vendor-specific"),
+    (0x0201, "camera"),
+    (0x0202, "media transport input"),
+    (0x0300, "output, vendor-specific"),
+    (0x0301, "display"),
+    (0x0302, "media transport output"),
+    (0x0400, "external, vendor-specific"),
+    (0x0401, "composite connector"),
+    (0x0402, "S-video connector"),
+    (0x0403, "component connector"),
+];
+
+const FORMAT_TAGS: &[(u64, &str)] = &[
+    (1, "PCM"),
+    (2, "PCM, 8 bit"),
+    (3, "IEEE float"),
+    (4, "A-law"),
+    (5, "mu-law"),
+    (0x1001, "MPEG"),
+    (0x1002, "AC-3"),
+];
+
+/// The names of the bits that are set, the lowest first.
+pub(crate) fn bits(byte: u8, names: &[&str]) -> String {
+    let set: Vec<_> = names.iter().enumerate().filter(|(n, _)| byte >> n & 1 == 1).map(|(_, name)| *name).collect();
+    if set.is_empty() { "none".to_owned() } else { set.join(", ") }
+}
+
+fn frame_rate(value: u64) -> Option<String> {
+    // hundredths of a frame a second
+    let rate = 1_000_000_000_u64.checked_div(value)?;
+    Some(if rate.is_multiple_of(100) {
+        format!("{} fps", rate / 100)
+    } else {
+        format!("{}.{:02} fps", rate / 100, rate % 100)
+    })
 }
 
 impl Context {
@@ -206,8 +322,15 @@ fn uuid(bytes: &[u8]) -> String {
         let byte = bytes.get(*at).copied().unwrap_or_default();
         write!(text, "{byte:02x}").expect("a String takes every write");
     }
-    match uuid_name(bytes) {
+    match uuid_name(bytes).map(str::to_owned).or_else(|| video_format(bytes)) {
         Some(name) => format!("{text} ({name})"),
         None => text,
     }
+}
+
+/// Media formats are a four-letter code with a common end.
+fn video_format(bytes: &[u8]) -> Option<String> {
+    const END: [u8; 12] = [0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71];
+    let code = bytes.strip_suffix(&END)?;
+    code.iter().all(u8::is_ascii_alphanumeric).then(|| String::from_utf8_lossy(code).into_owned())
 }

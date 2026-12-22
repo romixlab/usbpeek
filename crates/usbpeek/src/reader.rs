@@ -179,7 +179,14 @@ fn interface(folder: &Path) -> Option<Interface> {
         name: attribute(folder, "interface").filter(|t| !t.is_empty()),
         driver: link_name(&folder.join("driver")),
         nodes: nodes::below(folder),
+        report_descriptor: Hex(report_descriptor(folder).unwrap_or_default()),
     })
+}
+
+/// The HID driver keeps it in the folder of the device it made, such as `0003:1209:0001.0004`.
+fn report_descriptor(interface: &Path) -> Option<Vec<u8>> {
+    let entries = fs::read_dir(interface).ok()?.flatten();
+    entries.into_iter().find_map(|entry| read_max(&entry.path().join("report_descriptor"), ATTRIBUTE_MAX))
 }
 
 fn class(code: u8, subclass: u8, protocol: u8) -> Class {

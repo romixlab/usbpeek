@@ -18,7 +18,7 @@ Status: ✅ done, 🚧 partly done, 🐛 has a known bug, 📋 planned, 💡 ide
 ## DEC: the decoder
 
 - ✅ **DEC-1 standard-descriptors**: device, configuration, interface association, interface, endpoint, companions and device capabilities (`crates/usbpeek_decode`).
-- 📋 **DEC-2 class-descriptors**: hub, HID with its report descriptor, CDC, audio, video, DFU.
+- ✅ **DEC-2 class-descriptors**: HID with its report descriptor, CDC, audio 1.0 and 2.0, MIDI, video, DFU (`crates/usbpeek_decode/src/functional.rs`).
 - 📋 **DEC-3 fuzzing**: a fuzz target beside the tests with fixed noise.
 
 ## JSON: output for programs
