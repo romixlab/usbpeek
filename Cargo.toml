@@ -12,6 +12,7 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/romixlab/usbpeek"
 
 [workspace.dependencies]
+anstyle = { version = "1", default-features = false }
 clap = { version = "4", default-features = false, features = [
   "std",
   "derive",

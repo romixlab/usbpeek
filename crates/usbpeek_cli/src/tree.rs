@@ -1,5 +1,6 @@
 //! The tree as text: a line for each device, its columns aligned.
 
+use crate::look;
 use crate::source::title;
 use std::collections::BTreeSet;
 use usbpeek::types::{Device, Kind, Port, Snapshot, TypeC};
@@ -120,15 +121,15 @@ impl Drawing {
 
 /// The id, the speed and, for a device, its drivers and nodes.
 pub(crate) fn columns(device: &Device, paint: Paint) -> String {
-    let speed = device.speed.map_or("?", |s| s.label());
-    let mut parts = vec![paint.id(&device.id.to_string()), format!("{speed:>4}")];
+    let speed = device.speed.map_or("   ?".to_owned(), |s| paint.paint(look::speed(s), &format!("{:>4}", s.label())));
+    let mut parts = vec![paint.id(&device.id.to_string()), speed];
     if let Some(fastest) = device.capable_of {
         parts.push(paint.warn(&format!("can do {fastest}")));
     }
     if device.kind == Kind::Device {
         let drivers = drivers(device);
         parts.push(if drivers.is_empty() { paint.dim("no driver") } else { escape(&drivers).into_owned() });
-        parts.extend(nodes(device).iter().map(|n| escape(n).into_owned()));
+        parts.extend(nodes(device).iter().map(|n| paint.paint(look::NODE, &escape(n))));
     }
     parts.join("  ")
 }

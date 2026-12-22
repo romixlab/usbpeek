@@ -1,12 +1,13 @@
 //! What the live view shows, and what the keys do to it. Nothing here draws.
 
 use super::facts::{Fact, Folds, facts, keys};
+use crate::history::{History, PerSecond, per_second};
 use crate::source::title;
 use crate::tree::{drivers, nodes};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
-use usbpeek::types::{Change, Detail, Device, Kind, Snapshot, What};
+use usbpeek::types::{Activity, Change, Detail, Device, Kind, Snapshot, Speed, What};
 
 /// How long a new device is marked, and how long an unplugged one stays.
 const NEW: Duration = Duration::from_secs(10);
@@ -40,11 +41,12 @@ pub(super) struct Row {
     pub(super) depth: usize,
     pub(super) title: String,
     pub(super) id: String,
-    pub(super) speed: String,
+    pub(super) speed: Option<Speed>,
     /// It could run faster, or a port of it reported too much current.
     pub(super) trouble: Option<String>,
-    /// Its drivers and device files; nothing for a hub.
-    pub(super) uses: String,
+    /// Nothing for a hub, as for the device files.
+    pub(super) drivers: String,
+    pub(super) nodes: String,
     pub(super) mark: Mark,
 }
 
@@ -57,6 +59,9 @@ pub(super) struct State {
     folds: Folds,
     with_bytes: bool,
     detail: Option<Detail>,
+    pub(super) history: History,
+    /// Transfers per second at each place, as last measured.
+    rates: BTreeMap<String, PerSecond>,
     pub(super) rows: Vec<Row>,
     pub(super) facts: Vec<Fact>,
     /// The place of the selected device.
@@ -80,6 +85,8 @@ impl State {
             folds: Folds::new(),
             with_bytes: false,
             detail: None,
+            history: History::default(),
+            rates: BTreeMap::new(),
             rows: Vec::new(),
             facts: Vec::new(),
             selected: String::new(),
@@ -110,6 +117,18 @@ impl State {
             }
         }
         self.renew();
+    }
+
+    /// Takes in how busy the devices were.
+    pub(super) fn measured(&mut self, activity: &Activity) {
+        self.history.add(activity);
+        let rates = activity.devices.iter().map(|l| (l.path.clone(), per_second(l.transfers, activity)));
+        self.rates = rates.collect();
+    }
+
+    /// Transfers per second of the selected device, when it is measured.
+    pub(super) fn rate(&self) -> Option<PerSecond> {
+        self.rates.get(&self.selected).copied()
     }
 
     /// Whether a mark will have to go, so that somebody has to look at the clock.
@@ -319,13 +338,12 @@ fn place(path: &str) -> Vec<u32> {
 }
 
 fn row(device: &Device, mark: Mark) -> Row {
-    let uses = if device.kind == Kind::Device {
-        let drivers = drivers(device);
-        let drivers = if drivers.is_empty() { "no driver".to_owned() } else { drivers };
-        std::iter::once(drivers).chain(nodes(device)).collect::<Vec<_>>().join("  ")
-    } else {
-        String::new()
+    let drivers = match drivers(device) {
+        _ if device.kind != Kind::Device => String::new(),
+        none if none.is_empty() => "no driver".to_owned(),
+        drivers => drivers,
     };
+    let nodes = if device.kind == Kind::Device { nodes(device).join("  ") } else { String::new() };
     let slow = device.capable_of.map(|fastest| format!("can do {fastest}"));
     let current = device.ports.iter().any(|p| p.over_current_count.is_some_and(|n| n > 0));
     Row {
@@ -333,13 +351,14 @@ fn row(device: &Device, mark: Mark) -> Row {
         depth: place(&device.path).len() - 1,
         title: title(device),
         id: device.id.to_string(),
-        speed: device.speed.map(|s| s.label().to_owned()).unwrap_or_default(),
+        speed: device.speed,
         trouble: slow.or_else(|| current.then(|| "too much current on a port".to_owned())),
-        uses,
+        drivers,
+        nodes,
         mark,
     }
 }
 
 fn matches(row: &Row, words: &str) -> bool {
-    [&row.path, &row.title, &row.id, &row.uses].iter().any(|text| text.to_lowercase().contains(words))
+    [&row.path, &row.title, &row.id, &row.drivers, &row.nodes].iter().any(|text| text.to_lowercase().contains(words))
 }

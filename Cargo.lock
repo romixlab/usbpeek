@@ -1181,6 +1181,7 @@ dependencies = [
 name = "usbpeek_cli"
 version = "0.1.0"
 dependencies = [
+ "anstyle",
  "clap",
  "clap_complete",
  "jiff",

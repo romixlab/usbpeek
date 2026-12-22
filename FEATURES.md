@@ -33,6 +33,7 @@ Status: ✅ done, 🚧 partly done, 🐛 has a known bug, 📋 planned, 💡 ide
 - ✅ **LIVE-1 watch**: each plug, unplug and change from kernel uevents, as text and as JSON lines (`crates/usbpeek/src/watch.rs`).
 - ✅ **LIVE-2 top**: transfers per second for each device (`crates/usbpeek_cli/src/top.rs`).
 - ✅ **LIVE-3 tui**: the tree and the selected device side by side, live (`crates/usbpeek_cli/src/tui`).
+- ✅ **LIVE-4 last-minute**: small bars in `tui` and `top` for how busy each device was (`crates/usbpeek_cli/src/history.rs`).
 
 ## ROOT: more with root
 

@@ -23,5 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 - `--json` for the tree and for one device; `--from FILE` reads a saved tree (JSON-1).
 - `--redact` takes out serial numbers, container ids and network hardware addresses (JSON-2).
 - `usbpeek tui`, or `usbpeek tree`: the live tree beside everything about the selected device (LIVE-3).
+- Small bars in `tui` and `top` show how busy each device was in the last minute (LIVE-4).
+- Colors for speeds, device files and activity (LIVE-4).
 - `usbpeek watch` prints each plug, unplug and change; `--json` prints one object per line (LIVE-1).
 - Completion of the connected devices in bash, zsh and fish (CLI-1).

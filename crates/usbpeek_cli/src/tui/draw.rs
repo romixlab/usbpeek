@@ -2,8 +2,10 @@
 
 use super::facts::Fact;
 use super::state::{Mark, Row, Side, State};
+use crate::history::{BARS, PerSecond};
+use crate::look;
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::{Constraint, Layout, Margin, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, List, ListItem, ListState, Paragraph, Wrap};
@@ -46,7 +48,8 @@ impl View {
             Side::Tree => left.width,
             Side::Facts => right.width,
         };
-        let cut = self.cut(state, usize::from(width.saturating_sub(2)));
+        let bars = if state.side == Side::Tree { bars_width(width) } else { 0 };
+        let cut = self.cut(state, usize::from(width.saturating_sub(2 + bars)));
         let lines = [Constraint::Fill(1), Constraint::Length(if cut.is_some() { 2 } else { 0 }), Constraint::Length(1)];
         let [body, whole, bottom] = Layout::vertical(lines).areas(area);
         if let Some(line) = cut {
@@ -79,6 +82,27 @@ impl View {
         self.tree.select(state.row());
         let list = self.list(items, "USB tree", state.side == Side::Tree);
         frame.render_stateful_widget(list, area, &mut self.tree);
+        self.draw_bars(frame, area, state);
+    }
+
+    /// The last minute of each device, at the right edge of the tree.
+    fn draw_bars(&self, frame: &mut Frame<'_>, area: Rect, state: &State) {
+        let width = bars_width(area.width);
+        let inside = area.inner(Margin::new(1, 1));
+        if width == 0 {
+            return;
+        }
+        let rows = state.rows.iter().skip(self.tree.offset()).take(usize::from(inside.height));
+        for (y, row) in (inside.y..).zip(rows) {
+            let bars = look::bars(&state.history, &row.path, self.color);
+            let measured: Vec<_> = bars.into_iter().skip_while(|bar| bar.content == " ").collect();
+            // a space keeps the bars off the text they cover
+            let line = Line::from_iter(std::iter::once(Span::raw(" ")).chain(measured));
+            let covered = u16::try_from(line.width()).unwrap_or(width).min(width);
+            if covered > 1 {
+                frame.buffer_mut().set_line(inside.right() - covered, y, &line, covered);
+            }
+        }
     }
 
     fn draw_facts(&mut self, frame: &mut Frame<'_>, area: Rect, state: &mut State) {
@@ -89,7 +113,8 @@ impl View {
         }
         let items: Vec<_> = state.facts.iter().map(|fact| ListItem::new(self.fact(fact))).collect();
         self.facts.select(Some(state.fact));
-        let list = self.list(items, &state.selected, state.side == Side::Facts);
+        let rate = state.rate().map(|PerSecond(n)| format!(": {n} transfers/s")).unwrap_or_default();
+        let list = self.list(items, &format!("{}{rate}", state.selected), state.side == Side::Facts);
         frame.render_stateful_widget(list, area, &mut self.facts);
     }
 
@@ -116,12 +141,14 @@ impl View {
             Span::styled(clean(&row.path), self.color(Color::Cyan)),
             Span::raw(" "),
             Span::styled(clean(&row.title), name),
-            Span::styled(format!("  {}  {}", row.id, row.speed), self.dim()),
+            Span::styled(format!("  {}  ", row.id), self.dim()),
+            row.speed.map_or_else(|| Span::raw("?"), |s| Span::styled(s.label(), self.color(look::speed_color(s)))),
         ];
         if let Some(trouble) = &row.trouble {
             spans.push(Span::styled(format!("  {trouble}"), self.color(Color::Yellow).add_modifier(Modifier::BOLD)));
         }
-        spans.push(Span::styled(format!("  {}", clean(&row.uses)), self.dim()));
+        spans.push(Span::styled(format!("  {}", clean(&row.drivers)), self.dim()));
+        spans.push(Span::styled(format!("  {}", clean(&row.nodes)), self.color(look::NODE_COLOR)));
         Line::from(spans)
     }
 
@@ -134,7 +161,7 @@ impl View {
             return Line::from(vec![label, Span::styled(clean(&fact.value), value)]);
         };
         let sign = if fact.open { "▾" } else { "▸" };
-        let label = Style::new().add_modifier(Modifier::BOLD);
+        let label = if fact.depth == 0 { self.color(Color::Cyan) } else { Style::new() }.add_modifier(Modifier::BOLD);
         Line::from(vec![
             Span::raw(format!("{indent}{sign} ")),
             Span::styled(clean(&fact.label), label),
@@ -165,6 +192,12 @@ impl View {
     fn dim(&self) -> Style {
         if self.color { Style::new().add_modifier(Modifier::DIM) } else { Style::new() }
     }
+}
+
+/// The columns for the last minute in a tree of `width`: none when the names need them.
+fn bars_width(width: u16) -> u16 {
+    let bars = u16::try_from(BARS + 1).unwrap_or(u16::MAX);
+    if width >= 3 * bars { bars } else { 0 }
 }
 
 /// Text from a device, safe to print.

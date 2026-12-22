@@ -49,7 +49,7 @@ The command also asks the device for what the kernel does not keep, such as the 
 
 ## Browse the live tree
 
-Run `usbpeek tui` to see the tree on the left and the selected device on the right. The tree follows what you plug in and unplug. The bottom line lists the keys.
+Run `usbpeek tui` to see the live tree beside the selected device. The small bars show how busy each device was in the last minute. The bottom line lists the keys.
 
 ## Compare two trees
 
@@ -97,7 +97,7 @@ usbpeek --json --redact > tree.json
 usbpeek --from tree.json show 1-1.3
 ```
 
-The option `--redact` removes serial numbers, container ids, and network hardware addresses. Use it before you post the output in public.
+Before you post the output in public, add `--redact`. It removes serial numbers, container ids, and network hardware addresses.
 
 ## Use the crates
 
