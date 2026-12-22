@@ -11,6 +11,7 @@ readme = "README.md"
 publish = false
 
 [dependencies]
+rustix.workspace = true
 usbpeek_decode.workspace = true
 usbpeek_types.workspace = true
 

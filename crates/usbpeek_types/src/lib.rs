@@ -54,6 +54,51 @@ pub struct Detail {
     pub bos: Vec<Block>,
 }
 
+/// A line of `usbpeek watch --json`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Message {
+    /// The first line: the tree when the watch began.
+    Snapshot(Snapshot),
+    /// Every later line: what changed, and the tree after it.
+    Update(Update),
+}
+
+/// What changed at one moment.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Update {
+    /// When, in RFC 3339 with the offset of the PC.
+    pub time: String,
+    /// What was unplugged, plugged in or changed, in this order.
+    pub changes: Vec<Change>,
+    /// The whole tree after the changes: a reader never has to patch the one before.
+    pub snapshot: Snapshot,
+}
+
+/// A device that came, went or changed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Change {
+    /// What happened to it.
+    pub what: What,
+    /// The device, without the ones on its ports.
+    pub device: Box<Device>,
+    /// What it was before, when it changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<Box<Device>>,
+}
+
+/// What happened to a device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum What {
+    /// It went away.
+    Removed,
+    /// It is new at this place. A device that enumerated again is removed and added.
+    Added,
+    /// The same device got another driver, node, interface or speed, or a port of it reported too much current.
+    Changed,
+}
+
 /// A device, a hub or a root hub.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Device {

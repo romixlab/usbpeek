@@ -3,7 +3,7 @@
 [![CI](https://github.com/romixlab/usbpeek/actions/workflows/ci.yml/badge.svg)](https://github.com/romixlab/usbpeek/actions/workflows/ci.yml)
 [![spirit level](.github/spl-badge.svg)](https://spl.vhrd.tech/tiers/small-workspace/)
 
-The USB tree of a Linux PC, with every descriptor of every device, raw and decoded. For people in the terminal, and as JSON for programs.
+The `usbpeek` command shows what is connected to the USB ports of a Linux PC. It prints the tree of hubs and devices, and explains every descriptor of a device. A descriptor is a block of bytes in which a device tells the PC what it is and what it can do.
 
 ```text
 $ usbpeek
@@ -15,51 +15,70 @@ usb1 xHCI Host Controller            1d6b:0002  480M
 2 devices, 1 hub, 1 empty port not shown (see --ports)
 ```
 
-- No root, no libusb: it reads sysfs, and sends nothing to a device.
-- It marks a USB 3 device that runs at USB 2 speed, and a port that reported too much current.
-- `usbpeek show 1-1.3` prints everything about one device: power, drivers, device files and each descriptor with the meaning of its fields. `--raw` adds the bytes.
-- `--json` prints the same as JSON. `--from FILE` reads a saved tree back, also from another PC.
-- `--redact` takes out serial numbers, container ids and network hardware addresses before you post the output somewhere.
+The tree also points out two common problems. A device that supports USB 3 but runs at USB 2 speed is marked with "can do", as the disk above. A port that reported too much current shows how many times that happened.
 
-## Install
+You do not need root. The command reads what the kernel already knows from sysfs, and sends nothing to a device.
 
-It needs a Linux PC and a [Rust toolchain](https://rustup.rs).
+## Install usbpeek
+
+You need a Linux PC and a [Rust toolchain](https://rustup.rs).
 
 ```sh
 cargo install --locked --git https://github.com/romixlab/usbpeek usbpeek_cli
 ```
 
-Names of vendors and products come from `usb.ids`, in the package `hwdata` on most distributions. Without it the devices show the names they report themselves.
+The names of vendors and products come from the file `usb.ids`, which most distributions ship in the package `hwdata`. Without that file you see the names that the devices report themselves.
 
-Completion for bash, zsh and fish, with the devices that are plugged in:
+To complete commands and connected devices with the Tab key, add this line to `~/.bashrc`. For zsh or fish, replace `bash` with the name of your shell.
 
 ```sh
 source <(COMPLETE=bash usbpeek)
 ```
 
-## Use
+## Look at one device
 
-| Command | Prints |
+Pass a device to `usbpeek show` to see its power, drivers, device files, and descriptors:
+
+```sh
+usbpeek show 1-1.3
+```
+
+You can name the device by its place in the tree (`1-1.3`), its vendor and product id (`1209:0002`), its serial number, or a part of its name. Add `--raw` to see the bytes next to their meaning.
+
+## Watch devices come and go
+
+The command `usbpeek watch` prints a line each time a device is plugged in (`+`), unplugged (`-`), or changed (`~`). A change is, for example, a new driver or a new device file. Press Ctrl-C to stop.
+
+## Use the output in a program
+
+Every command takes `--json`:
+
+| Command | Output |
 |---|---|
-| `usbpeek` | the tree |
-| `usbpeek --ports` | the tree with its empty ports |
-| `usbpeek show DEVICE` | one device in full |
-| `usbpeek --json` | the tree as JSON, descriptors included |
-| `usbpeek show DEVICE --json` | one device as JSON, its descriptors decoded |
+| `usbpeek --json` | The whole tree, with the raw descriptors of each device |
+| `usbpeek show DEVICE --json` | One device, with its descriptors decoded |
+| `usbpeek watch --json` | One JSON object per line: first the tree, then each change with the tree after it |
 
-`DEVICE` is a place in the tree (`1-1.3`), an id (`1209:0002`), a serial number or a part of a name.
+You can save a tree and read it later, also on another PC:
 
-## Crates
+```sh
+usbpeek --json --redact > tree.json
+usbpeek --from tree.json show 1-1.3
+```
 
-| Crate | What it is |
+The option `--redact` removes serial numbers, container ids, and network hardware addresses. Use it before you post the output in public.
+
+## Use the crates
+
+| Crate | Purpose |
 |---|---|
-| [`usbpeek`](crates/usbpeek) | the tree as a Rust library |
-| [`usbpeek_decode`](crates/usbpeek_decode) | the descriptor decoder, without I/O |
-| [`usbpeek_types`](crates/usbpeek_types) | the JSON as serde types |
-| [`usbpeek_cli`](crates/usbpeek_cli) | the command |
+| [`usbpeek`](crates/usbpeek) | Reads and watches the tree, as a Rust library |
+| [`usbpeek_decode`](crates/usbpeek_decode) | Decodes descriptors, without input or output of its own |
+| [`usbpeek_types`](crates/usbpeek_types) | Defines the JSON format as serde types |
+| [`usbpeek_cli`](crates/usbpeek_cli) | Contains the command |
 
-[FEATURES.md](FEATURES.md) lists what works and what is planned. [CHANGELOG.md](CHANGELOG.md) lists the changes.
+The [feature list](FEATURES.md) shows what works and what is planned. The [changelog](CHANGELOG.md) lists what is new.
 
-## Licence
+## License
 
-[MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your choice.
+You can use this project under the [MIT license](LICENSE-MIT) or the [Apache License 2.0](LICENSE-APACHE), at your choice.

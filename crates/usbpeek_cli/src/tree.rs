@@ -55,7 +55,10 @@ impl Drawing {
     fn device(&mut self, device: &Device, branch: &str, below: &str) {
         let name = escape(&title(device)).into_owned();
         let path = self.paint.id(&escape(&device.path));
-        self.lines.push(Line { left: format!("{}{path} {name}", self.paint.dim(branch)), right: self.columns(device) });
+        self.lines.push(Line {
+            left: format!("{}{path} {name}", self.paint.dim(branch)),
+            right: columns(device, self.paint),
+        });
 
         // a port that reported a problem is worth a line even when it is empty
         let shown = |p: &&Port| self.empty_ports || p.device.is_some() || p.over_current_count.is_some_and(|n| n > 0);
@@ -88,31 +91,31 @@ impl Drawing {
         let left = self.paint.dim(&format!("{branch}port {}{what}", port.number));
         self.lines.push(Line { left, right: trouble.unwrap_or_default() });
     }
+}
 
-    fn columns(&self, device: &Device) -> String {
-        let speed = device.speed.map_or("?", |s| s.label());
-        let mut parts = vec![self.paint.id(&device.id.to_string()), format!("{speed:>4}")];
-        if let Some(fastest) = device.capable_of {
-            parts.push(self.paint.warn(&format!("can do {fastest}")));
-        }
-        if device.kind == Kind::Device {
-            parts.push(self.drivers(device));
-            parts.extend(nodes(device).map(|n| escape(&n).into_owned()));
-        }
-        parts.join("  ")
+/// The id, the speed and, for a device, its drivers and nodes.
+pub(crate) fn columns(device: &Device, paint: Paint) -> String {
+    let speed = device.speed.map_or("?", |s| s.label());
+    let mut parts = vec![paint.id(&device.id.to_string()), format!("{speed:>4}")];
+    if let Some(fastest) = device.capable_of {
+        parts.push(paint.warn(&format!("can do {fastest}")));
     }
+    if device.kind == Kind::Device {
+        let drivers = drivers(device);
+        parts.push(if drivers.is_empty() { paint.dim("no driver") } else { escape(&drivers).into_owned() });
+        parts.extend(nodes(device).iter().map(|n| escape(n).into_owned()));
+    }
+    parts.join("  ")
+}
 
-    fn drivers(&self, device: &Device) -> String {
-        let drivers: BTreeSet<_> = device.interfaces.iter().filter_map(|i| i.driver.as_deref()).collect();
-        if drivers.is_empty() {
-            return self.paint.dim("no driver");
-        }
-        escape(&drivers.into_iter().collect::<Vec<_>>().join(", ")).into_owned()
-    }
+/// The drivers of all interfaces, each once.
+pub(crate) fn drivers(device: &Device) -> String {
+    let drivers: BTreeSet<_> = device.interfaces.iter().filter_map(|i| i.driver.as_deref()).collect();
+    drivers.into_iter().collect::<Vec<_>>().join(", ")
 }
 
 /// The nodes a person looks for: serial ports, disks without their partitions, network interfaces, cameras.
-fn nodes(device: &Device) -> impl Iterator<Item = String> {
+pub(crate) fn nodes(device: &Device) -> Vec<String> {
     let all: Vec<_> = device.interfaces.iter().flat_map(|i| &i.nodes).collect();
     let disk = |name: &str| all.iter().any(|n| n.subsystem == "block" && n.name != name && name.starts_with(&n.name));
     let wanted = |subsystem: &str, name: &str| match subsystem {
@@ -120,6 +123,5 @@ fn nodes(device: &Device) -> impl Iterator<Item = String> {
         "block" => !disk(name),
         _ => false,
     };
-    let names: Vec<_> = all.iter().filter(|n| wanted(&n.subsystem, &n.name)).map(|n| n.name.clone()).collect();
-    names.into_iter()
+    all.iter().filter(|n| wanted(&n.subsystem, &n.name)).map(|n| n.name.clone()).collect()
 }

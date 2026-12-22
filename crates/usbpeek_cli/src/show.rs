@@ -1,6 +1,7 @@
 //! One device in full, as text.
 
 use crate::source::title;
+use crate::tree;
 use std::fmt::Write as _;
 use usbpeek::types::{Block, Detail, Device, Field, Hex, Interface, Removable};
 use vc_ui::{HEADING, Paint, escape};
@@ -143,4 +144,26 @@ impl Page<'_> {
 
 fn is_header(field: &Field) -> bool {
     matches!(field.name.as_str(), "bLength" | "bDescriptorType")
+}
+
+/// What is not the same any more about one device, in words.
+pub(crate) fn differences(before: &Device, now: &Device) -> Vec<String> {
+    let or_none = |text: String| if text.is_empty() { "none".to_owned() } else { escape(&text).into_owned() };
+    let speed = |d: &Device| d.speed.map(|s| s.to_string()).unwrap_or_default();
+    let current = |d: &Device| d.ports.iter().filter_map(|p| p.over_current_count).sum::<u32>();
+    let facts = [
+        ("speed", speed(before), speed(now)),
+        ("driver", tree::drivers(before), tree::drivers(now)),
+        ("nodes", tree::nodes(before).join(" "), tree::nodes(now).join(" ")),
+    ];
+    let changed = facts.into_iter().filter(|(_, was, is)| was != is);
+    let mut out: Vec<_> =
+        changed.map(|(what, was, is)| format!("{what} {} -> {}", or_none(was), or_none(is))).collect();
+    if current(before) != current(now) {
+        out.push("too much current on a port".to_owned());
+    }
+    if out.is_empty() {
+        out.push("interfaces changed".to_owned());
+    }
+    out
 }
