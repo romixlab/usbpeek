@@ -71,7 +71,7 @@ Run `usbpeek top` to see how many transfers per second the kernel starts for eac
 With `sudo`, `usbpeek top` adds bytes per second and errors. `usbpeek show` adds the state of the host controller. To see each transfer of one device, run:
 
 ```sh
-sudo usbpeek trace 1-1.3
+sudo $(which usbpeek) trace 1-1.3
 ```
 
 A trace contains what the device really sends, such as the keys you press. Add `--redact` to leave the data out.

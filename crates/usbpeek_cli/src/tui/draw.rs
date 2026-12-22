@@ -22,11 +22,13 @@ pub(super) struct View {
     tree: ListState,
     facts: ListState,
     page: usize,
+    /// What root would add, beside the keys.
+    hint: Option<String>,
 }
 
 impl View {
-    pub(super) fn new(color: bool) -> Self {
-        Self { color, tree: ListState::default(), facts: ListState::default(), page: 0 }
+    pub(super) fn new(color: bool, hint: Option<String>) -> Self {
+        Self { color, tree: ListState::default(), facts: ListState::default(), page: 0, hint }
     }
 
     /// How many lines of a list fit.
@@ -149,7 +151,10 @@ impl View {
         } else {
             format!("/{} (Esc: all)", clean(&state.filter))
         };
-        let keys = format!(" ↑↓ move  ←→ side  Enter open  e all  b bytes  r ask device  {filter}  q quit");
+        let keys = format!(
+            " ↑↓ move  ←→ side  Enter open  e all  b bytes  r ask device  {filter}  q quit  {}",
+            self.hint.as_deref().unwrap_or_default()
+        );
         Line::styled(keys, self.dim())
     }
 

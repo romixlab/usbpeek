@@ -23,7 +23,7 @@ Examples:
   usbpeek tui                          the live tree, with the details beside it
   usbpeek watch                        each plug and unplug as it happens
   usbpeek top                          how busy each device is
-  sudo usbpeek trace 1-1.2             each transfer of a device
+  sudo $(which usbpeek) trace 1-1.2   each transfer of a device
   usbpeek --json > snapshot.json       save the tree
   usbpeek --from snapshot.json         look at a saved one
   usbpeek diff snapshot.json           what changed since
@@ -82,17 +82,7 @@ Examples:
   usbpeek show c0de:cafe        by vendor and product id
   usbpeek show 'st-link' --raw  by a part of its name, with the bytes
   usbpeek show usb1 --json      as JSON")]
-    Show {
-        /// The device: its place (1-1.2), id (c0de:cafe), serial number or a part of its name
-        #[arg(add = ArgValueCompleter::new(vc_complete::values(crate::source::completions)))]
-        device: String,
-        /// Print the bytes of each descriptor too
-        #[arg(long)]
-        raw: bool,
-        /// Send nothing to the device: show only what the kernel knows
-        #[arg(long)]
-        no_requests: bool,
-    },
+    Show(Show),
     /// Each plug, unplug and change as it happens
     ///
     /// A line for each device: + plugged in, - unplugged, ~ changed. It runs until Ctrl-C, or until the program that
@@ -127,9 +117,9 @@ Examples:
     /// The data is what the device really sent, such as the keys of a keyboard: --redact leaves it out.
     #[command(after_long_help = "\
 Examples:
-  sudo usbpeek trace 1-1.2              until Ctrl-C
-  sudo usbpeek trace c0de:cafe --count 20
-  sudo usbpeek trace 1-1.2 --json       one object on each line, with all the data")]
+  sudo $(which usbpeek) trace 1-1.2          until Ctrl-C
+  sudo $(which usbpeek) trace c0de:cafe --count 20
+  sudo $(which usbpeek) trace 1-1.2 --json   one object on each line, with all the data")]
     Trace {
         /// The device: its place (1-1.2), id (c0de:cafe), serial number or a part of its name
         #[arg(add = ArgValueCompleter::new(vc_complete::values(crate::source::completions)))]
@@ -181,6 +171,20 @@ Examples:
   usbpeek tui --from snapshot.json   a saved tree"
     )]
     Tui,
+}
+
+/// Which device `show` prints, and how.
+#[derive(Debug, Args)]
+pub(crate) struct Show {
+    /// The device: its place (1-1.2), id (c0de:cafe), serial number or a part of its name
+    #[arg(add = ArgValueCompleter::new(vc_complete::values(crate::source::completions)))]
+    pub(crate) device: String,
+    /// Print the bytes of each descriptor too
+    #[arg(long)]
+    pub(crate) raw: bool,
+    /// Send nothing to the device: show only what the kernel knows
+    #[arg(long)]
+    pub(crate) no_requests: bool,
 }
 
 /// How often `top` measures.

@@ -2,6 +2,7 @@
 
 mod args;
 mod diff;
+mod hint;
 mod show;
 mod source;
 mod top;
@@ -10,7 +11,7 @@ mod tree;
 mod tui;
 mod watch;
 
-use args::{Cli, Command};
+use args::{Cli, Command, Global, Show};
 use clap::CommandFactory as _;
 use std::error::Error;
 use std::io::Write as _;
@@ -37,37 +38,39 @@ fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
             let diff = diff::run(a, b.as_deref(), device.as_deref(), &cli.global)?;
             write(&if cli.global.json { json(&diff)? } else { diff::draw(&diff, Paint::stdout()) })
         }
-        Some(Command::Show { .. }) | None => print(cli),
+        Some(Command::Show(ref args)) => show(&cli.global, args),
+        None => tree(cli),
     }
 }
 
-/// The commands that print once.
-fn print(cli: &Cli) -> Result<(), Box<dyn Error>> {
+/// The tree, once.
+fn tree(cli: &Cli) -> Result<(), Box<dyn Error>> {
     let mut snapshot = source::read(&cli.global)?;
-    // a device is picked by its real serial number, before that is taken out
-    let picked = match &cli.command {
-        Some(Command::Show { device, .. }) => Some(source::pick(&snapshot, device)?),
-        _ => None,
-    };
     if cli.global.redact {
         usbpeek::redact(&mut snapshot);
     }
-    let device = picked.and_then(|path| snapshot.devices().into_iter().find(|d| d.path == path));
-    let text = match (&cli.command, device) {
-        (Some(Command::Show { raw, no_requests, .. }), Some(device)) => {
-            let mut detail = usbpeek::detail(device);
-            if source::is_this_pc(&cli.global) {
-                if !no_requests {
-                    ask(&mut detail, cli.global.redact);
-                }
-                detail.controller = controller_state(&detail.device);
-            }
-            if cli.global.json { json(&detail)? } else { show::draw(&detail, *raw, Paint::stdout()) }
+    write(&if cli.global.json { json(&snapshot)? } else { tree::draw(&snapshot, cli.ports, Paint::stdout()) })
+}
+
+/// One device in full.
+fn show(global: &Global, args: &Show) -> Result<(), Box<dyn Error>> {
+    let mut snapshot = source::read(global)?;
+    // a device is picked by its real serial number, before that is taken out
+    let path = source::pick(&snapshot, &args.device)?;
+    if global.redact {
+        usbpeek::redact(&mut snapshot);
+    }
+    let device = snapshot.devices().into_iter().find(|d| d.path == path);
+    let mut detail = usbpeek::detail(device.ok_or_else(|| Exit::FAILURE.error("the device is gone"))?);
+    if source::is_this_pc(global) {
+        if !args.no_requests {
+            ask(&mut detail, global.redact);
         }
-        _ if cli.global.json => json(&snapshot)?,
-        _ => tree::draw(&snapshot, cli.ports, Paint::stdout()),
-    };
-    write(&text)
+        detail.controller = controller_state(&detail.device);
+    }
+    write(&if global.json { json(&detail)? } else { show::draw(&detail, args.raw, Paint::stdout()) })?;
+    let what = "link state, endpoints and free bandwidth; `trace` shows each transfer";
+    Ok(hint::print(global, what, &format!("show {path}"))?)
 }
 
 /// None without root.
