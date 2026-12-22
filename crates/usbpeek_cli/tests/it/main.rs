@@ -2,6 +2,7 @@
 
 mod json;
 mod text;
+mod watch;
 
 use std::path::Path;
 use std::process::{Command, Output, Stdio};

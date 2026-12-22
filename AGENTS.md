@@ -17,7 +17,7 @@ usbpeek shows the USB tree of a Linux PC and decodes the descriptors of its devi
 |---|---|---|
 | `usbpeek_types` | the JSON contract as serde types, `SCHEMA` | nothing of the workspace |
 | `usbpeek_decode` | bytes to decoded descriptors, no I/O | `usbpeek_types` |
-| `usbpeek` | the sysfs reader, selection, redaction | the two above |
+| `usbpeek` | the sysfs reader, selection, redaction, uevents and the comparison of trees | the two above |
 | `usbpeek_cli` | the binary `usbpeek`: arguments and text output | all of the above |
 | `usbpeek_testkit` | a made-up sysfs tree, tests only | nothing of the workspace |
 
@@ -33,6 +33,7 @@ usbpeek shows the USB tree of a Linux PC and decodes the descriptors of its devi
 - **Reading never disturbs a device.** The tree comes from sysfs only. A command that sends a request to a device says so in its help.
 - **Everything a device says is untrusted.** Descriptors decode without a panic whatever the bytes are, and every byte is in exactly one block (`tests/it/any_bytes.rs`). Strings go through `vc_ui::escape` before they reach a terminal.
 - **A device may go away at any moment.** A missing attribute is `None`, a missing device is left out. Neither is an error.
+- **A uevent only says when to look.** What is there comes from sysfs, so a lost message cannot leave a wrong tree.
 - **No root needed.** What needs root is an extra, and the output says what is missing.
 - **The JSON is a contract.** Adding a field is free. Renaming, removing or changing the meaning of one raises `SCHEMA`.
 - New state that tells one unit from another goes into `redact`.

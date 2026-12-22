@@ -18,11 +18,15 @@ pub(crate) fn read(global: &Global) -> Result<Snapshot, ExitError> {
     if let Some(file) = &global.from {
         return saved(file);
     }
-    let reader = match &global.sysfs {
+    reader(global).snapshot().map_err(|e| Exit::FAILURE.error("the USB tree could not be read").with_source(e))
+}
+
+/// This PC, or the directory that stands in for it.
+pub(crate) fn reader(global: &Global) -> Reader {
+    match &global.sysfs {
         Some(root) => Reader::new(root, UsbIds::system()),
         None => Reader::system(),
-    };
-    reader.snapshot().map_err(|e| Exit::FAILURE.error("the USB tree could not be read").with_source(e))
+    }
 }
 
 fn saved(file: &Path) -> Result<Snapshot, ExitError> {

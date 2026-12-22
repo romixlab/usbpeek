@@ -7,6 +7,7 @@ allow = ["Apache-2.0", "MIT", "Unicode-3.0"]
 [bans]
 multiple-versions = "deny"
 skip = [
+  { crate = "syn@2", reason = "in the lock file only: jiff pins its macro crate, which is not built" },
   { crate = "windows-sys@0.61", reason = "in the lock file only: errno's requirement, never built on Linux" },
   { crate = "windows-link@0.2", reason = "in the lock file only: comes with windows-sys 0.61" },
 ]

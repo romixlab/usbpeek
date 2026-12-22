@@ -29,7 +29,7 @@ Status: ✅ done, 🚧 partly done, 🐛 has a known bug, 📋 planned, 💡 ide
 
 ## LIVE: changes as they happen
 
-- 📋 **LIVE-1 watch**: each plug, unplug and change from kernel uevents, as text and as JSON lines.
+- ✅ **LIVE-1 watch**: each plug, unplug and change from kernel uevents, as text and as JSON lines (`crates/usbpeek/src/watch.rs`).
 - 📋 **LIVE-2 top**: transfers per second for each device.
 - 📋 **LIVE-3 tui**: the tree and the selected device side by side, live.
 

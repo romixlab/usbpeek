@@ -9,20 +9,26 @@
 //! ```
 //!
 //! [`find`] picks devices by what a person types, [`detail`] decodes the descriptors of one, and [`redact`] takes out
-//! what tells one unit from another.
+//! what tells one unit from another. [`Watch`] waits for changes.
 
+mod changes;
 mod error;
 mod ids;
 mod nodes;
 mod reader;
 mod select;
 mod strings;
+mod uevents;
+mod watch;
 
+pub use changes::changes;
 pub use error::Error;
 pub use ids::UsbIds;
 pub use reader::Reader;
 pub use select::find;
+pub use uevents::Uevents;
 pub use usbpeek_types as types;
+pub use watch::{Wakeup, Wakeups, Watch};
 
 use types::{Detail, Device, SCHEMA, Snapshot};
 
@@ -47,16 +53,19 @@ pub fn detail(device: &Device) -> Detail {
 
 /// Takes out what tells one unit from another: serial numbers, container ids and network names made of a MAC address.
 pub fn redact(snapshot: &mut Snapshot) {
-    snapshot.for_each_mut(&mut |device| {
-        if let Some(serial) = &mut device.serial {
-            REDACTED.clone_into(serial);
-        }
-        for range in usbpeek_decode::container_ids(&device.raw.bos.0) {
-            device.raw.bos.0[range].fill(0);
-        }
-        let nodes = device.interfaces.iter_mut().flat_map(|i| &mut i.nodes);
-        for node in nodes.filter(|n| n.subsystem == "net" && n.name.starts_with("enx")) {
-            node.name = format!("enx-{REDACTED}");
-        }
-    });
+    snapshot.for_each_mut(&mut redact_device);
+}
+
+/// [`redact`] for one device; the ones on its ports stay as they are.
+pub fn redact_device(device: &mut Device) {
+    if let Some(serial) = &mut device.serial {
+        REDACTED.clone_into(serial);
+    }
+    for range in usbpeek_decode::container_ids(&device.raw.bos.0) {
+        device.raw.bos.0[range].fill(0);
+    }
+    let nodes = device.interfaces.iter_mut().flat_map(|i| &mut i.nodes);
+    for node in nodes.filter(|n| n.subsystem == "net" && n.name.starts_with("enx")) {
+        node.name = format!("enx-{REDACTED}");
+    }
 }

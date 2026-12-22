@@ -19,6 +19,7 @@ Examples:
   usbpeek --ports                      the tree with its empty ports
   usbpeek show 1-1.2                   everything about the device at that place
   usbpeek show c0de:cafe --raw         the same by id, with the bytes
+  usbpeek watch                        each plug and unplug as it happens
   usbpeek --json > snapshot.json       save the tree
   usbpeek --from snapshot.json         look at a saved one
 
@@ -78,6 +79,17 @@ Examples:
         #[arg(long)]
         raw: bool,
     },
+    /// Each plug, unplug and change as it happens
+    ///
+    /// A line for each device: + plugged in, - unplugged, ~ changed. It runs until Ctrl-C, or until the program that
+    /// reads its output ends.
+    ///
+    /// With --json each line is one JSON object: first the whole tree, then every change with the tree after it.
+    #[command(after_long_help = "\
+Examples:
+  usbpeek watch           print changes until Ctrl-C
+  usbpeek watch --json    the same for a program, one object on each line")]
+    Watch,
 }
 
 #[cfg(test)]

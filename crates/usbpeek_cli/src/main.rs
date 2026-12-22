@@ -4,6 +4,7 @@ mod args;
 mod show;
 mod source;
 mod tree;
+mod watch;
 
 use args::{Cli, Command};
 use clap::CommandFactory as _;
@@ -20,11 +21,17 @@ fn main() -> Exit {
 }
 
 fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
+    if let Some(Command::Watch) = cli.command {
+        if cli.global.from.is_some() {
+            return Err(Exit::BAD_ARGS.error("watch follows this PC: it cannot read a saved snapshot").into());
+        }
+        return watch::run(&cli.global);
+    }
     let mut snapshot = source::read(&cli.global)?;
     // a device is picked by its real serial number, before that is taken out
     let picked = match &cli.command {
         Some(Command::Show { device, .. }) => Some(source::pick(&snapshot, device)?),
-        None => None,
+        _ => None,
     };
     if cli.global.redact {
         usbpeek::redact(&mut snapshot);
