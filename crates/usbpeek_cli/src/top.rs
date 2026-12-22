@@ -1,6 +1,7 @@
 //! How busy each device is, again and again.
 
 use crate::args::{Global, Pace};
+use crate::hint::{self, as_root};
 use crate::source::reader;
 use jiff::Zoned;
 use ratatui::DefaultTerminal;
@@ -16,18 +17,22 @@ use usbpeek::{Reader, activity};
 use usbpeek_root::{Counts, Monitor, load_usbmon};
 use vc_ui::{Exit, escape};
 
+/// What `top` adds as root.
+const WITH_ROOT: &str = "bytes per second in and out, and failed transfers";
+
 /// Runs until the person quits, the count is reached, or the output is closed.
 pub(crate) fn run(global: &Global, pace: &Pace) -> Result<(), Box<dyn Error>> {
     if global.from.is_some() {
         return Err(Exit::BAD_ARGS.error("top measures this PC: it cannot read a saved snapshot").into());
     }
-    let mut meter = Meter::new(reader(global))?;
+    let mut meter = Meter::new(global)?;
     let rounds = (0..).take_while(|n| pace.count.is_none_or(|count| *n < count));
     if !global.json && io::stdout().is_terminal() && io::stdin().is_terminal() {
         let mut terminal = ratatui::try_init()?;
         let result = on_screen(&mut terminal, &mut meter, pace.every, rounds);
         ratatui::try_restore()?;
-        return result;
+        result?;
+        return Ok(hint::print(global, WITH_ROOT, "top")?);
     }
     print(&mut meter, pace.every, rounds, global.json)
 }
@@ -81,7 +86,8 @@ fn on_screen(
         }
         lines = table(&meter.read()?);
         lines.push(String::new());
-        lines.push(meter.note.iter().map(String::as_str).chain(["q quit"]).collect::<Vec<_>>().join(" - "));
+        lines.extend(meter.note.clone());
+        lines.push("q quit".to_owned());
     }
     Ok(())
 }
@@ -98,11 +104,14 @@ struct Meter {
 }
 
 impl Meter {
-    fn new(reader: Reader) -> Result<Self, usbpeek::Error> {
+    fn new(global: &Global) -> Result<Self, usbpeek::Error> {
+        let reader = reader(global);
         let monitor = load_usbmon().and_then(|()| Monitor::open(0));
         let note = monitor.as_ref().err().map(|e| match e {
-            usbpeek_root::Error::Module(cause) => format!("no bytes: {e}: {cause}"),
-            _ => "as root: bytes per second and errors too".to_owned(),
+            usbpeek_root::Error::NoUsbmon | usbpeek_root::Error::Read { .. } => {
+                as_root(global, WITH_ROOT).unwrap_or_else(|| e.to_string())
+            }
+            usbpeek_root::Error::Module(cause) => format!("{e}: {cause}"),
         });
         let traffic = monitor.ok().map(usbpeek_root::Traffic::count);
         let last = reader.snapshot()?;

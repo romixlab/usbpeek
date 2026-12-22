@@ -9,7 +9,7 @@ mod usbmon;
 mod xhci;
 
 pub use traffic::{Counts, Traffic};
-pub use usbmon::{Event, Monitor, Phase, Transfers, load_usbmon, status_text};
+pub use usbmon::{Event, Monitor, Phase, Transfers, is_root, load_usbmon, status_text};
 pub use xhci::controller_state;
 
 use std::path::PathBuf;

@@ -7,6 +7,7 @@ mod state;
 mod tests;
 
 use crate::args::Global;
+use crate::hint::as_root;
 use crate::source::{is_this_pc, read, reader};
 use draw::View;
 use ratatui::DefaultTerminal;
@@ -64,7 +65,7 @@ fn main_loop(
     global: &Global,
 ) -> Result<(), Box<dyn Error>> {
     let (may_ask, redact) = (is_this_pc(global), global.redact);
-    let mut view = View::new(Paint::stdout().is_on());
+    let mut view = View::new(Paint::stdout().is_on(), as_root(global, "the host controller, with r"));
     loop {
         terminal.draw(|frame| view.draw(frame, state))?;
         let event = if state.is_marked() {

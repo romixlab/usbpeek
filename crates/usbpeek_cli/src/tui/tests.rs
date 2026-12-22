@@ -34,7 +34,7 @@ fn screen(state: &mut State, view: &mut View, width: u16, height: u16) -> String
 fn both_sides_are_drawn() {
     let mut state = State::new(read(&Sysfs::desk()), false);
     press(&mut state, &[KeyCode::End]);
-    let screen = screen(&mut state, &mut View::new(true), 140, 24);
+    let screen = screen(&mut state, &mut View::new(true, Some("As root you also see more.".to_owned())), 190, 24);
     for expected in [
         "1-1.3 Example Vendor Example Disk",
         "can do 5G",
@@ -43,6 +43,7 @@ fn both_sides_are_drawn() {
         "SN-0002",
         "▸ Device",
         "q quit",
+        "As root you also see more.",
     ] {
         assert!(screen.contains(expected), "no {expected:?} in\n{screen}");
     }
@@ -51,7 +52,7 @@ fn both_sides_are_drawn() {
 #[test]
 fn a_narrow_terminal_shows_the_side_in_use() {
     let mut state = State::new(read(&Sysfs::desk()), false);
-    let mut view = View::new(false);
+    let mut view = View::new(false, None);
     assert!(!screen(&mut state, &mut view, 60, 10).contains("Descriptors"));
     press(&mut state, &[KeyCode::Right]);
     assert!(!screen(&mut state, &mut view, 60, 30).contains("USB tree"));
@@ -62,7 +63,7 @@ fn a_narrow_terminal_shows_the_side_in_use() {
 #[test]
 fn a_selected_line_that_is_cut_shows_in_full() {
     let mut state = State::new(read(&Sysfs::desk()), false);
-    let mut view = View::new(false);
+    let mut view = View::new(false, None);
     // the tree has 45 columns, and the disk's line needs more
     let count = |screen: String| screen.matches("/dev/sda").count();
     assert_eq!(count(screen(&mut state, &mut view, 96, 20)), 0);
@@ -139,5 +140,5 @@ fn no_device_at_all() {
     let mut state = State::new(read(&Sysfs::empty()), false);
     let keys = [KeyCode::Down, KeyCode::Enter, KeyCode::Enter, KeyCode::PageDown, KeyCode::Char('e'), KeyCode::Home];
     press(&mut state, &keys);
-    assert!(screen(&mut state, &mut View::new(true), 100, 10).contains("USB tree"));
+    assert!(screen(&mut state, &mut View::new(true, None), 100, 10).contains("USB tree"));
 }

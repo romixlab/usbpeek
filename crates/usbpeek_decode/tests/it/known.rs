@@ -200,8 +200,8 @@ fn an_interval_means_something_else_at_each_speed_and_type() {
         "every 125 us, up to 512 kB/s",
         "every 1 ms, up to 64 kB/s",
         "outside 1 to 16",
-        "not used",
-        "not used",
+        "not used: bulk has no schedule",
+        "not used: bulk has no schedule",
         "never refuses data (NAK)",
         "refuses data (NAK) at most once in 500 us",
     ];

@@ -375,16 +375,24 @@ impl Context {
         if packets > 1 { format!("{packets} x {}", size(one)) } else { size(one) }
     }
 
+    /// What `bInterval` says for a bulk or control endpoint: only one that takes data at high speed uses it.
+    fn unscheduled(&self, speed: Speed, byte: u8) -> String {
+        if speed != Speed::High || !self.is_out {
+            let kind = if self.transfer == BULK { "bulk" } else { "control" };
+            return format!("not used: {kind} has no schedule");
+        }
+        if byte == 0 {
+            return "never refuses data (NAK)".to_owned();
+        }
+        format!("refuses data (NAK) at most once in {}", time(MICROFRAME * u32::from(byte)))
+    }
+
     /// What `bInterval` says depends on the speed and the transfer type (USB 2.0, table 9-13; USB 3.2, table 9-26).
     fn interval(&mut self, byte: u8) -> Option<String> {
         self.interval = Duration::ZERO;
         let speed = self.speed?;
         if !self.is_periodic() {
-            return Some(match byte {
-                _ if speed != Speed::High || !self.is_out => "not used".to_owned(),
-                0 => "never refuses data (NAK)".to_owned(),
-                _ => format!("refuses data (NAK) at most once in {}", time(MICROFRAME * u32::from(byte))),
-            });
+            return Some(self.unscheduled(speed, byte));
         }
         let is_exponent = speed >= Speed::High || self.transfer == ISOCHRONOUS;
         if !(1..=if is_exponent { 16 } else { 255 }).contains(&byte) {

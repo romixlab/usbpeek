@@ -192,6 +192,11 @@ pub fn status_text(status: i32) -> Option<String> {
     Some(text.to_owned())
 }
 
+/// Whether this process may read what this crate reads.
+pub fn is_root() -> bool {
+    rustix::process::geteuid().is_root()
+}
+
 /// Loads the kernel module usbmon when it is not there.
 ///
 /// # Errors
@@ -201,7 +206,7 @@ pub fn load_usbmon() -> Result<(), Error> {
     if Path::new("/dev/usbmon0").exists() {
         return Ok(());
     }
-    if !rustix::process::geteuid().is_root() {
+    if !is_root() {
         return Err(Error::NoUsbmon);
     }
     // not from PATH: the caller of root may have set it
