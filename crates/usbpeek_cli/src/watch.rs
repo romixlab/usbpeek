@@ -9,10 +9,13 @@ use std::io::{self, Write as _};
 use std::os::fd::AsFd as _;
 use usbpeek::types::{Change, Kind, Message, Snapshot, Update, What};
 use usbpeek::{Uevents, Watch};
-use vc_ui::{Paint, escape};
+use vc_ui::{Exit, Paint, escape};
 
 /// Runs until its output is closed.
 pub(crate) fn run(global: &Global) -> Result<(), Box<dyn Error>> {
+    if global.from.is_some() {
+        return Err(Exit::BAD_ARGS.error("watch follows this PC: it cannot read a saved snapshot").into());
+    }
     let output = io::stdout().as_fd().try_clone_to_owned()?;
     let mut watch = Watch::new(reader(global), Uevents::open()?.until_closed(output))?;
     begin(&watch, global)?;

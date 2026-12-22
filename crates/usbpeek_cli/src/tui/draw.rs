@@ -1,0 +1,168 @@
+//! The two sides, the selected line in full when it is cut, and the line of keys.
+
+use super::facts::Fact;
+use super::state::{Mark, Row, Side, State};
+use ratatui::Frame;
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, List, ListItem, ListState, Paragraph, Wrap};
+use vc_ui::escape;
+
+/// Narrower than this only the side in use is shown.
+const BOTH_SIDES_MIN: u16 = 90;
+
+/// The column of the values on the right side.
+const LABEL_WIDTH: usize = 28;
+
+/// Where the lists are scrolled to, and which colours to use.
+#[derive(Debug)]
+pub(super) struct View {
+    color: bool,
+    tree: ListState,
+    facts: ListState,
+    page: usize,
+}
+
+impl View {
+    pub(super) fn new(color: bool) -> Self {
+        Self { color, tree: ListState::default(), facts: ListState::default(), page: 0 }
+    }
+
+    /// How many lines of a list fit.
+    pub(super) const fn page(&self) -> usize {
+        self.page
+    }
+
+    pub(super) fn draw(&mut self, frame: &mut Frame<'_>, state: &mut State) {
+        let area = frame.area();
+        let halves = Layout::horizontal([Constraint::Percentage(48), Constraint::Fill(1)]);
+        let both = area.width >= BOTH_SIDES_MIN;
+        let [left, right] = halves.areas(area);
+        let width = match state.side {
+            _ if !both => area.width,
+            Side::Tree => left.width,
+            Side::Facts => right.width,
+        };
+        let cut = self.cut(state, usize::from(width.saturating_sub(2)));
+        let lines = [Constraint::Fill(1), Constraint::Length(if cut.is_some() { 2 } else { 0 }), Constraint::Length(1)];
+        let [body, whole, bottom] = Layout::vertical(lines).areas(area);
+        if let Some(line) = cut {
+            frame.render_widget(Paragraph::new(line).wrap(Wrap { trim: true }), whole);
+        }
+        self.page = usize::from(body.height.saturating_sub(2));
+        if both {
+            let [left, right] = halves.areas(body);
+            self.draw_tree(frame, left, state);
+            self.draw_facts(frame, right, state);
+        } else if state.side == Side::Tree {
+            self.draw_tree(frame, body, state);
+        } else {
+            self.draw_facts(frame, body, state);
+        }
+        frame.render_widget(self.keys(state), bottom);
+    }
+
+    /// The selected line, when it is wider than its side.
+    fn cut(&self, state: &State, width: usize) -> Option<Line<'static>> {
+        let line = match state.side {
+            Side::Tree => self.row(state.rows.get(state.row()?)?),
+            Side::Facts => self.fact(state.facts.get(state.fact)?),
+        };
+        (line.width() > width).then_some(line)
+    }
+
+    fn draw_tree(&mut self, frame: &mut Frame<'_>, area: Rect, state: &State) {
+        let items: Vec<_> = state.rows.iter().map(|row| ListItem::new(self.row(row))).collect();
+        self.tree.select(state.row());
+        let list = self.list(items, "USB tree", state.side == Side::Tree);
+        frame.render_stateful_widget(list, area, &mut self.tree);
+    }
+
+    fn draw_facts(&mut self, frame: &mut Frame<'_>, area: Rect, state: &mut State) {
+        if let Some((first, last)) = state.opened.take() {
+            // no further than needed, and never past the head of the group
+            let offset = self.facts.offset().max((last + 1).saturating_sub(self.page)).min(first);
+            *self.facts.offset_mut() = offset;
+        }
+        let items: Vec<_> = state.facts.iter().map(|fact| ListItem::new(self.fact(fact))).collect();
+        self.facts.select(Some(state.fact));
+        let list = self.list(items, &state.selected, state.side == Side::Facts);
+        frame.render_stateful_widget(list, area, &mut self.facts);
+    }
+
+    fn list<'a>(&self, items: Vec<ListItem<'a>>, title: &str, in_use: bool) -> List<'a> {
+        let border = if in_use { self.color(Color::Cyan) } else { self.dim() };
+        let block = Block::bordered().border_style(border).title(format!(" {} ", escape(title)));
+        let cursor = if in_use { Modifier::REVERSED } else { Modifier::BOLD };
+        List::new(items).block(block).highlight_style(Style::new().add_modifier(cursor))
+    }
+
+    fn row(&self, row: &Row) -> Line<'static> {
+        let name = match row.mark {
+            Mark::None => Style::new(),
+            Mark::New => self.color(Color::Green).add_modifier(Modifier::BOLD),
+            Mark::Gone => self.dim().add_modifier(Modifier::CROSSED_OUT),
+        };
+        let sign = match row.mark {
+            Mark::None => " ",
+            Mark::New => "+",
+            Mark::Gone => "-",
+        };
+        let mut spans = vec![
+            Span::raw(format!("{sign} {}", "  ".repeat(row.depth))),
+            Span::styled(clean(&row.path), self.color(Color::Cyan)),
+            Span::raw(" "),
+            Span::styled(clean(&row.title), name),
+            Span::styled(format!("  {}  {}", row.id, row.speed), self.dim()),
+        ];
+        if let Some(trouble) = &row.trouble {
+            spans.push(Span::styled(format!("  {trouble}"), self.color(Color::Yellow).add_modifier(Modifier::BOLD)));
+        }
+        spans.push(Span::styled(format!("  {}", clean(&row.uses)), self.dim()));
+        Line::from(spans)
+    }
+
+    fn fact(&self, fact: &Fact) -> Line<'static> {
+        let indent = "  ".repeat(fact.depth);
+        let value = if fact.is_warning { self.color(Color::Yellow) } else { Style::new() };
+        let Some(_) = fact.key else {
+            let width = LABEL_WIDTH.saturating_sub(indent.len());
+            let label = Span::styled(format!("{indent}  {:<width$} ", clean(&fact.label)), self.dim());
+            return Line::from(vec![label, Span::styled(clean(&fact.value), value)]);
+        };
+        let sign = if fact.open { "▾" } else { "▸" };
+        let label = Style::new().add_modifier(Modifier::BOLD);
+        Line::from(vec![
+            Span::raw(format!("{indent}{sign} ")),
+            Span::styled(clean(&fact.label), label),
+            Span::styled(format!("  {}", clean(&fact.value)), self.dim()),
+        ])
+    }
+
+    fn keys(&self, state: &State) -> Line<'static> {
+        if state.is_filtering {
+            return Line::from(format!(" /{}▏", clean(&state.filter)));
+        }
+        let filter = if state.filter.is_empty() {
+            "/ filter".to_owned()
+        } else {
+            format!("/{} (Esc: all)", clean(&state.filter))
+        };
+        let keys = format!(" ↑↓ move  ←→ side  Enter open  e all  b bytes  {filter}  q quit");
+        Line::styled(keys, self.dim())
+    }
+
+    fn color(&self, color: Color) -> Style {
+        if self.color { Style::new().fg(color) } else { Style::new() }
+    }
+
+    fn dim(&self) -> Style {
+        if self.color { Style::new().add_modifier(Modifier::DIM) } else { Style::new() }
+    }
+}
+
+/// Text from a device, safe to print.
+fn clean(text: &str) -> String {
+    escape(text).into_owned()
+}

@@ -13,5 +13,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 - HID, CDC, audio, MIDI, video and firmware update descriptors decoded, and HID report descriptors (DEC-2).
 - `--json` for the tree and for one device; `--from FILE` reads a saved tree (JSON-1).
 - `--redact` takes out serial numbers, container ids and network hardware addresses (JSON-2).
+- `usbpeek tui`, or `usbpeek tree`: the live tree beside everything about the selected device (LIVE-3).
 - `usbpeek watch` prints each plug, unplug and change; `--json` prints one object per line (LIVE-1).
 - Completion of the connected devices in bash, zsh and fish (CLI-1).

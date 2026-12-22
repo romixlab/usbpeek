@@ -4,6 +4,7 @@ mod args;
 mod show;
 mod source;
 mod tree;
+mod tui;
 mod watch;
 
 use args::{Cli, Command};
@@ -21,12 +22,15 @@ fn main() -> Exit {
 }
 
 fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
-    if let Some(Command::Watch) = cli.command {
-        if cli.global.from.is_some() {
-            return Err(Exit::BAD_ARGS.error("watch follows this PC: it cannot read a saved snapshot").into());
-        }
-        return watch::run(&cli.global);
+    match cli.command {
+        Some(Command::Watch) => watch::run(&cli.global),
+        Some(Command::Tui) => tui::run(&cli.global),
+        Some(Command::Show { .. }) | None => print(cli),
     }
+}
+
+/// The commands that print once.
+fn print(cli: &Cli) -> Result<(), Box<dyn Error>> {
     let mut snapshot = source::read(&cli.global)?;
     // a device is picked by its real serial number, before that is taken out
     let picked = match &cli.command {

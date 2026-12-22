@@ -54,45 +54,12 @@ impl Page<'_> {
         self.line(0, &self.paint.paint(HEADING, text));
     }
 
-    /// A name and what it is; nothing when that is not known.
-    fn fact(&mut self, name: &str, value: Option<impl AsRef<str>>) {
-        if let Some(value) = value {
-            self.line(1, &format!("{name:<14}{}", escape(value.as_ref())));
-        }
-    }
-
     fn summary(&mut self, device: &Device) {
-        self.fact("Id", Some(device.id.to_string()));
-        self.fact("Manufacturer", device.manufacturer.as_ref());
-        self.fact("Product", device.product.as_ref());
-        self.fact("Serial", device.serial.as_ref());
-        let known = [&device.vendor_name, &device.product_name].map(|n| n.as_deref());
-        let known: Vec<_> = known.into_iter().flatten().collect();
-        self.fact("In usb.ids", (!known.is_empty()).then(|| known.join(", ")));
-        self.fact("Class", Some(&device.class.name));
-        self.fact("Version", Some(format!("USB {}, device {}", device.usb_version, device.device_version)));
-        self.fact("Speed", device.speed.map(|s| s.to_string()));
-        if let Some(fastest) = device.capable_of {
-            let note = format!("the device can do {fastest}: check the cable, the port and the hubs between");
-            self.line(1, &format!("{:<14}{}", "", self.paint.warn(&note)));
-        }
-        let own = match device.self_powered {
-            Some(true) => ", has its own supply",
-            _ => "",
-        };
-        self.fact("Power", device.max_power.map(|p| format!("up to {p} from the bus{own}")));
-        self.fact("Power state", device.power_state.as_ref());
-        let socket = match device.removable {
-            Removable::Removable => Some("can be unplugged"),
-            Removable::Fixed => Some("built in"),
-            Removable::Unknown => None,
-        };
-        self.fact("Socket", socket);
-        self.fact("Transfers", device.urbs.map(|n| format!("{n} since it was plugged in")));
-        self.fact("Device file", Some(&device.node));
-        if !device.ports.is_empty() {
-            let taken = device.children().count();
-            self.fact("Ports", Some(format!("{}, {taken} in use", device.ports.len())));
+        for (name, value) in summary(device) {
+            let value = escape(&value);
+            // a line without a name says what is wrong with the one above
+            let value = if name.is_empty() { self.paint.warn(&value) } else { value.into_owned() };
+            self.line(1, &format!("{name:<14}{value}"));
         }
     }
 
@@ -161,7 +128,39 @@ impl Page<'_> {
     }
 }
 
-fn is_header(field: &Field) -> bool {
+/// What is known about a device as a whole: a name and what it is. Unknown things are left out.
+pub(crate) fn summary(device: &Device) -> Vec<(&'static str, String)> {
+    let known: Vec<_> = [&device.vendor_name, &device.product_name].into_iter().flatten().cloned().collect();
+    let own = if device.self_powered == Some(true) { ", has its own supply" } else { "" };
+    let socket = match device.removable {
+        Removable::Removable => Some("can be unplugged"),
+        Removable::Fixed => Some("built in"),
+        Removable::Unknown => None,
+    };
+    let slow = |fastest| format!("the device can do {fastest}: check the cable, the port and the hubs between");
+    let ports =
+        (!device.ports.is_empty()).then(|| format!("{}, {} in use", device.ports.len(), device.children().count()));
+    let facts = [
+        ("Id", Some(device.id.to_string())),
+        ("Manufacturer", device.manufacturer.clone()),
+        ("Product", device.product.clone()),
+        ("Serial", device.serial.clone()),
+        ("In usb.ids", (!known.is_empty()).then(|| known.join(", "))),
+        ("Class", Some(device.class.name.clone())),
+        ("Version", Some(format!("USB {}, device {}", device.usb_version, device.device_version))),
+        ("Speed", device.speed.map(|s| s.to_string())),
+        ("", device.capable_of.map(slow)),
+        ("Power", device.max_power.map(|p| format!("up to {p} from the bus{own}"))),
+        ("Power state", device.power_state.clone()),
+        ("Socket", socket.map(str::to_owned)),
+        ("Transfers", device.urbs.map(|n| format!("{n} since it was plugged in"))),
+        ("Device file", Some(device.node.clone())),
+        ("Ports", ports),
+    ];
+    facts.into_iter().filter_map(|(name, value)| Some((name, value?))).collect()
+}
+
+pub(crate) fn is_header(field: &Field) -> bool {
     matches!(field.name.as_str(), "bLength" | "bDescriptorType")
 }
 

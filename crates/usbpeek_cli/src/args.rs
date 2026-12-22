@@ -19,6 +19,7 @@ Examples:
   usbpeek --ports                      the tree with its empty ports
   usbpeek show 1-1.2                   everything about the device at that place
   usbpeek show c0de:cafe --raw         the same by id, with the bytes
+  usbpeek tui                          the live tree, with the details beside it
   usbpeek watch                        each plug and unplug as it happens
   usbpeek --json > snapshot.json       save the tree
   usbpeek --from snapshot.json         look at a saved one
@@ -90,6 +91,27 @@ Examples:
   usbpeek watch           print changes until Ctrl-C
   usbpeek watch --json    the same for a program, one object on each line")]
     Watch,
+    /// The live tree beside everything about the selected device
+    ///
+    /// New devices are marked for ten seconds, unplugged ones stay struck through for a minute. The line at the
+    /// bottom shows the keys.
+    #[command(
+        visible_alias = "tree",
+        after_long_help = "\
+Keys:
+  arrows, h j k l      move, and change side
+  PgUp PgDn, Home End  move further
+  Enter, Space         open or close a group
+  e                    open or close every descriptor
+  b                    show the bytes of the descriptors
+  /                    filter the tree; Esc takes the filter away
+  q, Esc, Ctrl-C       quit
+
+Examples:
+  usbpeek tui                        this PC, live
+  usbpeek tui --from snapshot.json   a saved tree"
+    )]
+    Tui,
 }
 
 #[cfg(test)]
