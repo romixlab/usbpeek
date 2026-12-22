@@ -12,6 +12,7 @@ pub const SCHEMA: u32 = 1;
 
 /// The USB tree at one moment.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Snapshot {
     /// [`SCHEMA`] of the writer.
     pub schema: u32,
@@ -19,6 +20,9 @@ pub struct Snapshot {
     pub version: String,
     /// The root hubs, by bus number. Everything else hangs off their ports.
     pub root_hubs: Vec<Device>,
+    /// The USB-C ports, where the kernel has a driver for them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub type_c: Vec<TypeC>,
 }
 
 impl Snapshot {
@@ -41,6 +45,7 @@ impl Snapshot {
 
 /// One device with its descriptors decoded.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Detail {
     /// [`SCHEMA`] of the writer.
     pub schema: u32,
@@ -59,6 +64,7 @@ pub struct Detail {
 
 /// What the reports of a HID interface hold.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Report {
     /// `bInterfaceNumber` of the interface.
     pub interface: u8,
@@ -68,16 +74,95 @@ pub struct Report {
 
 /// A line of `usbpeek watch --json`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Message {
     /// The first line: the tree when the watch began.
     Snapshot(Snapshot),
     /// Every later line: what changed, and the tree after it.
     Update(Update),
+    /// Every line of `usbpeek top --json`: what the devices did since the one before.
+    Activity(Activity),
+}
+
+/// What the devices did in one interval.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Activity {
+    /// The end of the interval, in RFC 3339 with the offset of the PC.
+    pub time: String,
+    /// How long the interval was.
+    #[serde(rename = "interval_ms")]
+    pub interval: Milliseconds,
+    /// The devices, the busiest first.
+    pub devices: Vec<Load>,
+}
+
+/// What one device did in an interval.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Load {
+    /// The place of the device.
+    pub path: String,
+    /// Its vendor and product id.
+    pub id: UsbId,
+    /// Its name.
+    pub name: String,
+    /// The transfers the kernel started for it.
+    pub transfers: u64,
+}
+
+/// A time in milliseconds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(transparent)]
+pub struct Milliseconds(pub u64);
+
+/// What two devices, or two trees, do not have in common: `usbpeek diff --json`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Diff {
+    /// [`SCHEMA`] of the writer.
+    pub schema: u32,
+    /// The usbpeek version that wrote it.
+    pub version: String,
+    /// The devices that only the first tree has, without the ones on their ports.
+    pub only_a: Vec<Device>,
+    /// The devices that only the second tree has.
+    pub only_b: Vec<Device>,
+    /// The devices that both have and that are not the same.
+    pub changed: Vec<DeviceDiff>,
+}
+
+/// The differences between two devices.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct DeviceDiff {
+    /// The place of the first.
+    pub a: String,
+    /// The place of the second.
+    pub b: String,
+    /// The name of the first.
+    pub name: String,
+    /// What differs, in the order of the descriptors.
+    pub differences: Vec<Difference>,
+}
+
+/// Something that is not the same on both sides.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Difference {
+    /// What it is: `Configuration 1 / Interface 0 / Endpoint 1 IN / bInterval`.
+    pub name: String,
+    /// What the first says; empty for a whole descriptor or interface, none when it is not there.
+    pub a: Option<String>,
+    /// What the second says.
+    pub b: Option<String>,
 }
 
 /// What changed at one moment.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Update {
     /// When, in RFC 3339 with the offset of the PC.
     pub time: String,
@@ -89,6 +174,7 @@ pub struct Update {
 
 /// A device that came, went or changed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Change {
     /// What happened to it.
     pub what: What,
@@ -101,6 +187,7 @@ pub struct Change {
 
 /// What happened to a device.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum What {
     /// It went away.
@@ -113,6 +200,7 @@ pub enum What {
 
 /// A device, a hub or a root hub.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Device {
     /// The place in the tree as the kernel names it: `1-1.2`, or `usb1` for a root hub.
     pub path: String,
@@ -184,6 +272,13 @@ impl Device {
         }
     }
 
+    /// The device without the ones on its ports.
+    #[must_use]
+    pub fn alone(&self) -> Self {
+        let ports = self.ports.iter().map(|p| Port { device: None, ..p.clone() }).collect();
+        Self { ports, ..self.clone() }
+    }
+
     /// The devices on its ports.
     pub fn children(&self) -> impl Iterator<Item = &Self> {
         self.ports.iter().filter_map(|p| p.device.as_deref())
@@ -192,6 +287,7 @@ impl Device {
 
 /// What a device is in the tree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     /// The hub inside a host controller.
@@ -204,6 +300,7 @@ pub enum Kind {
 
 /// Whether a device can be unplugged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Removable {
     /// It sits in a socket.
@@ -216,6 +313,7 @@ pub enum Removable {
 
 /// A port of a hub.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Port {
     /// The port number, from 1.
     pub number: u8,
@@ -227,12 +325,44 @@ pub struct Port {
     pub over_current_count: Option<u32>,
     /// The same socket's port on the bus of the other generation, such as `usb2-port1`.
     pub peer: Option<String>,
+    /// The USB-C port it belongs to, such as `port0`, where the kernel links them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub type_c: Option<String>,
     /// What is plugged in.
     pub device: Option<Box<Device>>,
 }
 
+/// A USB-C port as the PC negotiated it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TypeC {
+    /// The kernel's name, such as `port0`.
+    pub name: String,
+    /// `host` or `device`.
+    pub data_role: Option<String>,
+    /// `source` when the PC gives power, `sink` when it takes power.
+    pub power_role: Option<String>,
+    /// How the current was agreed on: `default`, `1.5A`, `3.0A` or `usb_power_delivery`.
+    pub power_mode: Option<String>,
+    /// What is plugged in.
+    pub partner: Option<Partner>,
+}
+
+/// What is plugged into a USB-C port.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Partner {
+    /// The product type it says it is: `peripheral`, `hub`, `ama`, ...
+    pub kind: Option<String>,
+    /// `analog_audio` or `debug` for an accessory without USB.
+    pub accessory: Option<String>,
+    /// Whether it speaks USB Power Delivery.
+    pub power_delivery: Option<bool>,
+}
+
 /// An interface of a device.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Interface {
     /// `bInterfaceNumber`.
     pub number: u8,
@@ -253,6 +383,7 @@ pub struct Interface {
 
 /// Something the kernel made from an interface.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Node {
     /// The kernel subsystem: `tty`, `block`, `net`, `hidraw`, ...
     pub subsystem: String,
@@ -262,6 +393,7 @@ pub struct Node {
 
 /// The descriptors as the device sent them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Raw {
     /// The device descriptor, then every configuration.
     pub descriptors: Hex,
@@ -271,6 +403,7 @@ pub struct Raw {
 
 /// A class triple with its name.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Class {
     /// The class code.
     pub code: u8,
@@ -284,6 +417,7 @@ pub struct Class {
 
 /// A current in milliamperes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(transparent)]
 pub struct Milliamps(pub u16);
 
@@ -295,6 +429,7 @@ impl fmt::Display for Milliamps {
 
 /// The signalling speed of a device, slowest first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum Speed {
     /// Low speed.
     #[serde(rename = "1.5M")]
@@ -338,6 +473,8 @@ impl fmt::Display for Speed {
 
 /// Vendor and product id, written `c0de:cafe`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schema", schemars(with = "String"))]
 #[serde(into = "String", try_from = "String")]
 pub struct UsbId {
     /// The vendor id.
@@ -394,6 +531,8 @@ impl TryFrom<String> for UsbId {
 
 /// Bytes, written as one hex string.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schema", schemars(with = "String"))]
 #[serde(into = "String", try_from = "String")]
 pub struct Hex(pub Vec<u8>);
 
@@ -444,6 +583,7 @@ impl TryFrom<String> for Hex {
 
 /// A decoded descriptor with the ones that belong to it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Block {
     /// What it is: `Device`, `Interface`, `Endpoint`, ...
     pub name: String,
@@ -467,6 +607,7 @@ pub struct Block {
 
 /// A field of a descriptor.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Field {
     /// The name in the USB specification.
     pub name: String,

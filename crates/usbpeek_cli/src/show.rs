@@ -7,7 +7,7 @@ use usbpeek::types::{Block, Detail, Device, Field, Hex, Interface, Removable};
 use vc_ui::{HEADING, Paint, escape};
 
 /// The columns of the field names, and of their raw values.
-const NAME_WIDTH: usize = 30;
+const NAME_WIDTH: usize = 29;
 const VALUE_WIDTH: usize = 12;
 
 const BYTES_PER_LINE: usize = 16;
@@ -99,7 +99,7 @@ impl Page<'_> {
             let number = data.and_then(|d| d.value).map(|v| v.to_string()).unwrap_or_default();
             let text = data.and_then(|d| d.text.as_deref()).map_or(number, |t| escape(t).into_owned());
             let indent = NAME_WIDTH.saturating_sub(depth * 2);
-            self.line(depth, format!("{:<indent$}{text}", escape(&item.name)).trim_end());
+            self.line(depth, format!("{:<indent$} {text}", escape(&item.name)).trim_end());
             for warning in &item.warnings {
                 self.line(depth + 1, &self.paint.warn(&escape(warning)));
             }
@@ -123,7 +123,7 @@ impl Page<'_> {
         };
         let indent = NAME_WIDTH.saturating_sub(depth * 2);
         let text = field.text.as_deref().map(escape).unwrap_or_default();
-        let line = format!("{:<indent$}{value:<VALUE_WIDTH$}{text}", escape(&field.name));
+        let line = format!("{:<indent$} {value:<VALUE_WIDTH$}{text}", escape(&field.name));
         self.line(depth, line.trim_end());
     }
 }

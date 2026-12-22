@@ -10,11 +10,21 @@ readme = "README.md"
 # the first release to crates.io turns this on
 publish = false
 
+[features]
+# a JSON schema for each type
+schema = ["dep:schemars"]
+
 [dependencies]
+schemars = { workspace = true, optional = true }
 serde.workspace = true
 
 [dev-dependencies]
+schemars.workspace = true
 serde_json.workspace = true
+
+[[test]]
+name = "it"
+required-features = ["schema"]
 
 [lints]
 workspace = true

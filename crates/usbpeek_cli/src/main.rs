@@ -1,8 +1,10 @@
 //! The `usbpeek` command: the USB tree, and every descriptor of a device.
 
 mod args;
+mod diff;
 mod show;
 mod source;
+mod top;
 mod tree;
 mod tui;
 mod watch;
@@ -25,6 +27,11 @@ fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
     match cli.command {
         Some(Command::Watch) => watch::run(&cli.global),
         Some(Command::Tui) => tui::run(&cli.global),
+        Some(Command::Top { ref pace }) => top::run(&cli.global, pace),
+        Some(Command::Diff { ref a, ref b, ref device }) => {
+            let diff = diff::run(a, b.as_deref(), device.as_deref(), &cli.global)?;
+            write(&if cli.global.json { json(&diff)? } else { diff::draw(&diff, Paint::stdout()) })
+        }
         Some(Command::Show { .. }) | None => print(cli),
     }
 }
@@ -49,8 +56,11 @@ fn print(cli: &Cli) -> Result<(), Box<dyn Error>> {
         _ if cli.global.json => json(&snapshot)?,
         _ => tree::draw(&snapshot, cli.ports, Paint::stdout()),
     };
-    std::io::stdout().lock().write_all(text.as_bytes())?;
-    Ok(())
+    write(&text)
+}
+
+fn write(text: &str) -> Result<(), Box<dyn Error>> {
+    Ok(std::io::stdout().lock().write_all(text.as_bytes())?)
 }
 
 fn json(value: &impl serde::Serialize) -> Result<String, serde_json::Error> {

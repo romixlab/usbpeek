@@ -2,8 +2,11 @@
 
 use crate::layout::{Layout, Repeat, Shape};
 use crate::meaning::Meaning::{
-    Address, AudioTerminal, Bcd, Bytes, CallManagement, Descriptor, DfuAttributes, FormatTag, FrameInterval, Hertz, Id,
-    Millis, Number, SerialControls, Text, Uuid, VideoTerminal,
+    Address, AudioTerminal, Bcd, Bytes, CallManagement, Descriptor, DfuAttributes, FormatTag, FrameInterval, Id, In,
+    LockDelay, LockUnit, Number, SerialControls, Text, Uuid, VideoTerminal,
+};
+use crate::quantity::Quantity::{
+    BitRate, Bits, FourMilliamps, Frames, HeaderLatency, Hertz, Milliamps, Millis, Nanos, PowerGood, Size,
 };
 
 /// The interface a class-specific descriptor belongs to: the same type means something else in each class.
@@ -87,12 +90,12 @@ const INTERFACES: Repeat = Repeat::Fit(&[("baInterfaceNr", 1, Number)]);
 const ENTRIES: &[Entry] = &[
     // Device Class Definition for Human Interface Devices 1.11, 6.2.1
     functional(Family::Hid, "HID", &[("bcdHID", 2, Bcd), ("bCountryCode", 1, Number), ("bNumDescriptors", 1, Number)])
-        .repeat(Repeat::Fit(&[("bDescriptorType", 1, Descriptor), ("wDescriptorLength", 2, Number)])),
+        .repeat(Repeat::Fit(&[("bDescriptorType", 1, Descriptor), ("wDescriptorLength", 2, In(Size))])),
     // Device Firmware Upgrade 1.1, 4.1.3
     functional(
         Family::Dfu,
         "DFU functional",
-        &[("bmAttributes", 1, DfuAttributes), ("wDetachTimeOut", 2, Millis), ("wTransferSize", 2, Number)],
+        &[("bmAttributes", 1, DfuAttributes), ("wDetachTimeOut", 2, In(Millis)), ("wTransferSize", 2, In(Size))],
     )
     .optional(&[("bcdDFUVersion", 2, Bcd)]),
     // Class Definitions for Communications Devices 1.2, 5.2.3, and its subclass documents
@@ -117,7 +120,7 @@ const ENTRIES: &[Entry] = &[
         &[
             ("iMACAddress", 1, Text),
             ("bmEthernetStatistics", 4, Id),
-            ("wMaxSegmentSize", 2, Number),
+            ("wMaxSegmentSize", 2, In(Size)),
             ("wNumberMCFilters", 2, Id),
             ("bNumberPowerFilters", 1, Number),
         ],
@@ -136,10 +139,10 @@ const ENTRIES: &[Entry] = &[
         "CDC MBIM",
         &[
             ("bcdMBIMVersion", 2, Bcd),
-            ("wMaxControlMessage", 2, Number),
+            ("wMaxControlMessage", 2, In(Size)),
             ("bNumberFilters", 1, Number),
-            ("bMaxFilterSize", 1, Number),
-            ("wMaxSegmentSize", 2, Number),
+            ("bMaxFilterSize", 1, In(Size)),
+            ("wMaxSegmentSize", 2, In(Size)),
             ("bmNetworkCapabilities", 1, Id),
         ],
     ),
@@ -148,7 +151,7 @@ const ENTRIES: &[Entry] = &[
         INTERFACE,
         0x1c,
         "CDC MBIM extended",
-        &[("bcdMBIMExtendedVersion", 2, Bcd), ("bMaxOutstandingCommandMessages", 1, Number), ("wMTU", 2, Number)],
+        &[("bcdMBIMExtendedVersion", 2, Bcd), ("bMaxOutstandingCommandMessages", 1, Number), ("wMTU", 2, In(Size))],
     ),
     // Device Class Definition for Audio Devices 1.0, 4.3
     entry(
@@ -156,7 +159,7 @@ const ENTRIES: &[Entry] = &[
         INTERFACE,
         1,
         "Audio control header",
-        &[("bcdADC", 2, Bcd), ("wTotalLength", 2, Number), ("bInCollection", 1, Number)],
+        &[("bcdADC", 2, Bcd), ("wTotalLength", 2, In(Size)), ("bInCollection", 1, Number)],
     )
     .repeat(INTERFACES),
     entry(
@@ -231,7 +234,7 @@ const ENTRIES: &[Entry] = &[
         INTERFACE,
         1,
         "Audio stream",
-        &[("bTerminalLink", 1, Number), ("bDelay", 1, Number), ("wFormatTag", 2, FormatTag)],
+        &[("bTerminalLink", 1, Number), ("bDelay", 1, In(Frames)), ("wFormatTag", 2, FormatTag)],
     ),
     entry(
         Family::AudioStreaming,
@@ -241,18 +244,18 @@ const ENTRIES: &[Entry] = &[
         &[
             ("bFormatType", 1, Number),
             ("bNrChannels", 1, Number),
-            ("bSubframeSize", 1, Number),
-            ("bBitResolution", 1, Number),
+            ("bSubframeSize", 1, In(Size)),
+            ("bBitResolution", 1, In(Bits)),
             ("bSamFreqType", 1, Number),
         ],
     )
-    .repeat(Repeat::Fit(&[("tSamFreq", 3, Hertz)])),
+    .repeat(Repeat::Fit(&[("tSamFreq", 3, In(Hertz))])),
     entry(
         Family::AudioStreaming,
         ENDPOINT,
         1,
         "Audio endpoint",
-        &[("bmAttributes", 1, Id), ("bLockDelayUnits", 1, Number), ("wLockDelay", 2, Number)],
+        &[("bmAttributes", 1, Id), ("bLockDelayUnits", 1, LockUnit), ("wLockDelay", 2, LockDelay)],
     ),
     // Device Class Definition for Audio Devices 2.0, 4.7 to 4.10
     entry(
@@ -260,7 +263,7 @@ const ENTRIES: &[Entry] = &[
         INTERFACE,
         1,
         "Audio control header",
-        &[("bcdADC", 2, Bcd), ("bCategory", 1, Number), ("wTotalLength", 2, Number), ("bmControls", 1, Id)],
+        &[("bcdADC", 2, Bcd), ("bCategory", 1, Number), ("wTotalLength", 2, In(Size)), ("bmControls", 1, Id)],
     ),
     entry(
         Family::AudioControl2,
@@ -387,16 +390,21 @@ const ENTRIES: &[Entry] = &[
         ],
     ),
     entry(Family::AudioStreaming2, INTERFACE, 2, "Audio format", &[("bFormatType", 1, Number)])
-        .optional(&[("bSubslotSize", 1, Number), ("bBitResolution", 1, Number)]),
+        .optional(&[("bSubslotSize", 1, In(Size)), ("bBitResolution", 1, In(Bits))]),
     entry(
         Family::AudioStreaming2,
         ENDPOINT,
         1,
         "Audio endpoint",
-        &[("bmAttributes", 1, Id), ("bmControls", 1, Id), ("bLockDelayUnits", 1, Number), ("wLockDelay", 2, Number)],
+        &[
+            ("bmAttributes", 1, Id),
+            ("bmControls", 1, Id),
+            ("bLockDelayUnits", 1, LockUnit),
+            ("wLockDelay", 2, LockDelay),
+        ],
     ),
     // Device Class Definition for MIDI Devices 1.0, 6.1 and 6.2
-    entry(Family::Midi, INTERFACE, 1, "MIDI header", &[("bcdMSC", 2, Bcd), ("wTotalLength", 2, Number)]),
+    entry(Family::Midi, INTERFACE, 1, "MIDI header", &[("bcdMSC", 2, Bcd), ("wTotalLength", 2, In(Size))]),
     entry(
         Family::Midi,
         INTERFACE,
@@ -426,8 +434,8 @@ const ENTRIES: &[Entry] = &[
         "Video control header",
         &[
             ("bcdUVC", 2, Bcd),
-            ("wTotalLength", 2, Number),
-            ("dwClockFrequency", 4, Hertz),
+            ("wTotalLength", 2, In(Size)),
+            ("dwClockFrequency", 4, In(Hertz)),
             ("bInCollection", 1, Number),
         ],
     )
@@ -511,7 +519,7 @@ const ENTRIES: &[Entry] = &[
             ("bmControlsRuntime", 3, Id),
         ],
     ),
-    entry(Family::VideoControl, ENDPOINT, 3, "Video interrupt endpoint", &[("wMaxTransferSize", 2, Number)]),
+    entry(Family::VideoControl, ENDPOINT, 3, "Video interrupt endpoint", &[("wMaxTransferSize", 2, In(Size))]),
     entry(
         Family::VideoStreaming,
         INTERFACE,
@@ -519,7 +527,7 @@ const ENTRIES: &[Entry] = &[
         "Video input header",
         &[
             ("bNumFormats", 1, Number),
-            ("wTotalLength", 2, Number),
+            ("wTotalLength", 2, In(Size)),
             ("bEndpointAddress", 1, Address),
             ("bmInfo", 1, Id),
             ("bTerminalLink", 1, Number),
@@ -537,7 +545,7 @@ const ENTRIES: &[Entry] = &[
         "Video output header",
         &[
             ("bNumFormats", 1, Number),
-            ("wTotalLength", 2, Number),
+            ("wTotalLength", 2, In(Size)),
             ("bEndpointAddress", 1, Address),
             ("bTerminalLink", 1, Number),
         ],
@@ -553,7 +561,7 @@ const ENTRIES: &[Entry] = &[
             ("bFormatIndex", 1, Number),
             ("bNumFrameDescriptors", 1, Number),
             ("guidFormat", 16, Uuid),
-            ("bBitsPerPixel", 1, Number),
+            ("bBitsPerPixel", 1, In(Bits)),
             ("bDefaultFrameIndex", 1, Number),
             ("bAspectRatioX", 1, Number),
             ("bAspectRatioY", 1, Number),
@@ -595,7 +603,7 @@ const ENTRIES: &[Entry] = &[
             ("bFormatIndex", 1, Number),
             ("bNumFrameDescriptors", 1, Number),
             ("guidFormat", 16, Uuid),
-            ("bBitsPerPixel", 1, Number),
+            ("bBitsPerPixel", 1, In(Bits)),
             ("bDefaultFrameIndex", 1, Number),
             ("bAspectRatioX", 1, Number),
             ("bAspectRatioY", 1, Number),
@@ -614,11 +622,11 @@ const ENTRIES: &[Entry] = &[
             ("bmCapabilities", 1, Id),
             ("wWidth", 2, Number),
             ("wHeight", 2, Number),
-            ("dwMinBitRate", 4, Number),
-            ("dwMaxBitRate", 4, Number),
+            ("dwMinBitRate", 4, In(BitRate)),
+            ("dwMaxBitRate", 4, In(BitRate)),
             ("dwDefaultFrameInterval", 4, FrameInterval),
             ("bFrameIntervalType", 1, Number),
-            ("dwBytesPerLine", 4, Number),
+            ("dwBytesPerLine", 4, In(Size)),
         ],
     )
     .repeat(FRAME_INTERVALS),
@@ -629,9 +637,9 @@ const FRAME: Layout = &[
     ("bmCapabilities", 1, Id),
     ("wWidth", 2, Number),
     ("wHeight", 2, Number),
-    ("dwMinBitRate", 4, Number),
-    ("dwMaxBitRate", 4, Number),
-    ("dwMaxVideoFrameBufferSize", 4, Number),
+    ("dwMinBitRate", 4, In(BitRate)),
+    ("dwMaxBitRate", 4, In(BitRate)),
+    ("dwMaxVideoFrameBufferSize", 4, In(Size)),
     ("dwDefaultFrameInterval", 4, FrameInterval),
     ("bFrameIntervalType", 1, Number),
 ];
@@ -639,14 +647,15 @@ const FRAME: Layout = &[
 const FRAME_INTERVALS: Repeat = Repeat::Fit(&[("dwFrameInterval", 4, FrameInterval)]);
 
 /// The hub descriptors of USB 2.0 (11.23.2.1) and USB 3.2 (10.15.2.1). A hub gives them only when asked.
-pub(crate) const HUB: Layout = &[
-    ("bNbrPorts", 1, Number),
-    ("wHubCharacteristics", 2, Id),
-    ("bPwrOn2PwrGood", 1, Number),
-    ("bHubContrCurrent", 1, Number),
+pub(crate) const HUB: Layout =
+    &[("bNbrPorts", 1, Number), ("wHubCharacteristics", 2, Id), ("bPwrOn2PwrGood", 1, In(PowerGood))];
+pub(crate) const HUB_2: Layout = &[("bHubContrCurrent", 1, In(Milliamps))];
+pub(crate) const HUB_3: Layout = &[
+    ("bHubContrCurrent", 1, In(FourMilliamps)),
+    ("bHubHdrDecLat", 1, In(HeaderLatency)),
+    ("wHubDelay", 2, In(Nanos)),
+    ("DeviceRemovable", 2, Bytes),
 ];
-pub(crate) const HUB_3: Layout =
-    &[("bHubHdrDecLat", 1, Number), ("wHubDelay", 2, Number), ("DeviceRemovable", 2, Bytes)];
 
 /// The shape of a class-specific descriptor on an interface of `family`, when the specification has one.
 pub(crate) fn shape(family: Family, bytes: &[u8]) -> Option<Shape> {

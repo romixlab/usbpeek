@@ -2,6 +2,10 @@
 //!
 //! The devices are invented. Their layout follows what Linux 7.3 shows.
 
+mod decoding;
+
+pub use decoding::check_decoding;
+
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -171,11 +175,31 @@ impl Sysfs {
         symlink(format!("../../../bus/usb/drivers/{driver}"), link).expect("a link");
     }
 
+    /// Takes the driver from an interface.
+    ///
+    /// # Panics
+    ///
+    /// When it has none.
+    pub fn unbind(&self, path: &str) {
+        fs::remove_file(self.devices().join(path).join("driver")).expect("a driver was bound");
+    }
+
     /// A port, below the interface of its hub.
     pub fn port(&self, path: &str, state: &str, over_current: u32) {
         self.write(&format!("{path}/state"), format!("{state}\n").as_bytes());
         self.write(&format!("{path}/connect_type"), b"hotplug\n");
         self.write(&format!("{path}/over_current_count"), format!("{over_current}\n").as_bytes());
+    }
+
+    /// A file of the USB-C ports, such as `port0/data_role`.
+    ///
+    /// # Panics
+    ///
+    /// When the temporary folder cannot be written.
+    pub fn type_c(&self, path: &str, text: &str) {
+        let path = self.0.path().join("class/typec").join(path);
+        fs::create_dir_all(path.parent().expect("a path below the root")).expect("a folder");
+        fs::write(path, format!("{text}\n")).expect("a file");
     }
 
     /// Something a driver made: its folder with a `uevent` and the link to its subsystem.

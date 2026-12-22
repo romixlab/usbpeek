@@ -9,7 +9,7 @@ use usbpeek_types::{Change, Device, Snapshot, What};
 /// it. Counters of transfers, power states and the states of ports change all the time and are no change here.
 pub fn changes(before: &Snapshot, after: &Snapshot) -> Vec<Change> {
     let by_path = |snapshot: &Snapshot| -> BTreeMap<String, Device> {
-        snapshot.devices().into_iter().map(|d| (d.path.clone(), alone(d))).collect()
+        snapshot.devices().into_iter().map(|d| (d.path.clone(), d.alone())).collect()
     };
     let (old, new) = (by_path(before), by_path(after));
     let change = |what, device: &Device| Change { what, device: Box::new(device.clone()), before: None };
@@ -39,15 +39,6 @@ pub fn changes(before: &Snapshot, after: &Snapshot) -> Vec<Change> {
 /// The kernel gives a device a new address every time it enumerates.
 fn same_unit(a: &Device, b: &Device) -> bool {
     (a.address, a.id, &a.serial) == (b.address, b.id, &b.serial)
-}
-
-/// The device without the ones on its ports.
-fn alone(device: &Device) -> Device {
-    let mut device = device.clone();
-    for port in &mut device.ports {
-        port.device = None;
-    }
-    device
 }
 
 /// The device without what changes while it just works.

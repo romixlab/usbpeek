@@ -11,6 +11,8 @@ publish = false
 
 [dependencies]
 tempfile.workspace = true
+usbpeek_decode.workspace = true
+usbpeek_types.workspace = true
 
 [lints]
 workspace = true

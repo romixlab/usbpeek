@@ -81,7 +81,7 @@ fn audio() {
     assert_eq!(values(find(&blocks, "Audio feature unit"), "bmaControls"), [3, 2]);
     assert_eq!(text(find(&blocks, "Audio stream"), "wFormatTag"), Some("PCM"));
     assert_eq!(values(find(&blocks, "Audio format"), "tSamFreq"), [44_100, 48_000]);
-    assert_eq!(text(find(&blocks, "Audio format"), "tSamFreq"), Some("44100 Hz"));
+    assert_eq!(text(find(&blocks, "Audio format"), "tSamFreq"), Some("44.1 kHz"));
     assert_eq!(names(&find(&blocks, "Endpoint").children), ["Audio endpoint"]);
 }
 
@@ -96,7 +96,7 @@ fn audio_2_has_other_fields_under_the_same_numbers() {
 #[test]
 fn video() {
     let blocks = whole(VIDEO);
-    assert_eq!(text(find(&blocks, "Video control header"), "dwClockFrequency"), Some("48000000 Hz"));
+    assert_eq!(text(find(&blocks, "Video control header"), "dwClockFrequency"), Some("48 MHz"));
     assert_eq!(text(find(&blocks, "Video input terminal"), "wTerminalType"), Some("camera"));
     assert_eq!(values(find(&blocks, "Video processing unit"), "bmControls"), [15]);
     let format = "32595559-0000-0010-8000-00aa00389b71 (YUY2)";
@@ -117,7 +117,7 @@ fn one_type_means_hid_or_firmware_update_by_its_interface() {
     assert_eq!(values(hid, "wDescriptorLength"), [63]);
     let dfu = find(&blocks, "DFU functional");
     assert_eq!(text(dfu, "bmAttributes"), Some("download, upload, detaches by itself"));
-    assert_eq!(text(dfu, "wDetachTimeOut"), Some("1000 ms"));
+    assert_eq!(text(dfu, "wDetachTimeOut"), Some("1 s"));
 }
 
 #[test]

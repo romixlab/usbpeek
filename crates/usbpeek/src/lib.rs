@@ -9,19 +9,25 @@
 //! ```
 //!
 //! [`find`] picks devices by what a person types, [`detail`] decodes the descriptors of one, and [`redact`] takes out
-//! what tells one unit from another. [`Watch`] waits for changes.
+//! what tells one unit from another. [`Watch`] waits for changes, [`activity`] says how
+//! busy each device is, and [`diff_trees`] compares two trees.
 
+mod activity;
 mod changes;
+mod diff;
 mod error;
 mod ids;
 mod nodes;
 mod reader;
 mod select;
 mod strings;
+mod type_c;
 mod uevents;
 mod watch;
 
+pub use activity::activity;
 pub use changes::changes;
+pub use diff::{diff_devices, diff_trees};
 pub use error::Error;
 pub use ids::UsbIds;
 pub use reader::Reader;

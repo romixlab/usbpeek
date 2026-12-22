@@ -29,7 +29,7 @@ pub(crate) fn reader(global: &Global) -> Reader {
     }
 }
 
-fn saved(file: &Path) -> Result<Snapshot, ExitError> {
+pub(crate) fn saved(file: &Path) -> Result<Snapshot, ExitError> {
     let failed = |what: &str| Exit::FAILURE.error(format!("{what} {}", file.display()));
     let input: Box<dyn Read> = if file == Path::new("-") {
         Box::new(io::stdin().lock())

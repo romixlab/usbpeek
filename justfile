@@ -13,13 +13,13 @@ test *flags:
 
 # Every test: nextest, then the doc tests (nextest does not run them)
 test-all:
-    cargo nextest run --workspace
+    cargo nextest run --workspace --all-features
     cargo test --workspace --doc -q
 
 # Checks only, never edits: format, clippy, docs, then spirit_level (`just tools` installs it)
 lint:
     cargo fmt --all --check
-    cargo clippy --workspace --all-targets -- -D warnings
+    cargo clippy --workspace --all-targets --all-features -- -D warnings
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps -q
     spl check
 
@@ -43,3 +43,7 @@ deploy:
     test -z "$(git status --porcelain)" || { echo "local changes, commit or move them first:" >&2; git status --short >&2; exit 1; }
     git pull --ff-only
     just install
+
+# Fuzz the decoder for this many seconds, from the seeds (needs a nightly compiler and cargo-fuzz)
+fuzz seconds="60":
+    cargo +nightly-2026-11-19 fuzz run --target {{arch()}}-unknown-linux-gnu decode fuzz/corpus/decode fuzz/seeds -- -max_total_time={{seconds}}

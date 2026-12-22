@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+exclude = ["fuzz"]
 default-members = ["crates/usbpeek_cli"]
 
 [workspace.package]
@@ -26,6 +27,7 @@ jiff = { version = "0.2", default-features = false, features = ["std", "tz-syste
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 # the kernel's uevent socket: safe calls, no libc crate
 rustix = { version = "1", default-features = false, features = ["std", "event", "net"] }
+schemars = { version = "1", default-features = false, features = ["std", "derive"] }
 serde = { version = "1", default-features = false, features = ["std", "derive"] }
 serde_json = { version = "1", default-features = false, features = ["std"] }
 tempfile = { version = "3", default-features = false }
@@ -124,6 +126,9 @@ opt-level = 2
 
 # its tests decode hundreds of thousands of changed descriptors
 [profile.dev.package.usbpeek_decode]
+opt-level = 2
+
+[profile.dev.package.usbpeek_testkit]
 opt-level = 2
 
 [profile.deploy]

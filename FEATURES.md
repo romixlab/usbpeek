@@ -8,7 +8,7 @@ Status: ✅ done, 🚧 partly done, 🐛 has a known bug, 📋 planned, 💡 ide
 
 - ✅ **TREE-1 usb-tree**: hubs, ports, devices, interfaces, drivers and their device files from sysfs, without root (`crates/usbpeek/src/reader.rs`).
 - ✅ **TREE-2 trouble-marks**: a device below the speed it can run at, a port that reported too much current.
-- 📋 **TREE-3 type-c-ports**: role, power mode and partner of USB-C ports, matched to a USB port only where the kernel links them.
+- ✅ **TREE-3 type-c-ports**: role, power mode and partner of USB-C ports, matched to a USB port only where the kernel links them (`crates/usbpeek/src/type_c.rs`).
 
 ## SHOW: one device
 
@@ -19,18 +19,19 @@ Status: ✅ done, 🚧 partly done, 🐛 has a known bug, 📋 planned, 💡 ide
 
 - ✅ **DEC-1 standard-descriptors**: device, configuration, interface association, interface, endpoint, companions and device capabilities (`crates/usbpeek_decode`).
 - ✅ **DEC-2 class-descriptors**: HID with its report descriptor, CDC, audio 1.0 and 2.0, MIDI, video, DFU (`crates/usbpeek_decode/src/functional.rs`).
-- 📋 **DEC-3 fuzzing**: a fuzz target beside the tests with fixed noise.
+- ✅ **DEC-4 units**: intervals by speed and transfer type, data rates, sizes, latencies and currents in their units (`crates/usbpeek_decode/src/quantity.rs`).
+- ✅ **DEC-3 fuzzing**: a fuzz target beside the tests with fixed noise (`fuzz`, `just fuzz`).
 
 ## JSON: output for programs
 
 - ✅ **JSON-1 json-output**: the tree and one device as JSON, and reading a saved tree (`crates/usbpeek_types`).
 - ✅ **JSON-2 redact**: serial numbers, container ids and network hardware addresses taken out.
-- 📋 **JSON-3 schema-snapshot**: the JSON schema of each version in git, compared by a test.
+- ✅ **JSON-3 schema-snapshot**: the JSON schema of each version in git, compared by a test (`crates/usbpeek_types/schema`).
 
 ## LIVE: changes as they happen
 
 - ✅ **LIVE-1 watch**: each plug, unplug and change from kernel uevents, as text and as JSON lines (`crates/usbpeek/src/watch.rs`).
-- 📋 **LIVE-2 top**: transfers per second for each device.
+- ✅ **LIVE-2 top**: transfers per second for each device (`crates/usbpeek_cli/src/top.rs`).
 - ✅ **LIVE-3 tui**: the tree and the selected device side by side, live (`crates/usbpeek_cli/src/tui`).
 
 ## ROOT: more with root
@@ -41,4 +42,4 @@ Status: ✅ done, 🚧 partly done, 🐛 has a known bug, 📋 planned, 💡 ide
 ## CLI: the command
 
 - ✅ **CLI-1 completion**: bash, zsh and fish, with the connected devices.
-- 📋 **CLI-2 diff**: the differences between two devices or two saved trees.
+- ✅ **CLI-2 diff**: the differences between two devices or two saved trees (`crates/usbpeek/src/diff.rs`).
