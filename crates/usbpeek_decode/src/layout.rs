@@ -1,10 +1,12 @@
 //! The fields of each descriptor, in the order and with the names of the USB specifications.
 
-use crate::functional::{HUB, HUB_3};
+use crate::functional::{HUB, HUB_2, HUB_3};
 use crate::meaning::Meaning::{
-    self, Address, Attributes, Bcd, ClassCode, ConfigurationAttributes, Current, Descriptor, Extension, Id, Interval,
-    Number, PacketSize, PacketSize0, Protocol, Speeds, Subclass, Text, Uuid,
+    self, Address, Attributes, Bcd, ClassCode, CompanionAttributes, ConfigurationAttributes, Current, Descriptor,
+    Extension, Id, In, Interval, Lanes, LatencyTolerance, LowestSpeed, Number, PacketSize, PacketSize0, PerInterval,
+    Protocol, Speeds, Subclass, SublinkCount, Text, Uuid,
 };
+use crate::quantity::Quantity::{Burst, Micros, Refresh, Size};
 
 /// The name, the length in bytes and the meaning of each field.
 pub(crate) type Layout = &'static [(&'static str, usize, Meaning)];
@@ -60,7 +62,7 @@ const DEVICE: Layout = &[
 ];
 
 const CONFIGURATION: Layout = &[
-    ("wTotalLength", 2, Number),
+    ("wTotalLength", 2, In(Size)),
     ("bNumInterfaces", 1, Number),
     ("bConfigurationValue", 1, Number),
     ("iConfiguration", 1, Text),
@@ -86,7 +88,7 @@ const ENDPOINT: Layout = &[
 ];
 
 /// The endpoints of USB audio 1.0 have two bytes more.
-const AUDIO_ENDPOINT: Layout = &[("bRefresh", 1, Number), ("bSynchAddress", 1, Address)];
+const AUDIO_ENDPOINT: Layout = &[("bRefresh", 1, In(Refresh)), ("bSynchAddress", 1, Address)];
 
 const ASSOCIATION: Layout = &[
     ("bFirstInterface", 1, Number),
@@ -97,28 +99,29 @@ const ASSOCIATION: Layout = &[
     ("iFunction", 1, Text),
 ];
 
-const COMPANION: Layout = &[("bMaxBurst", 1, Number), ("bmAttributes", 1, Number), ("wBytesPerInterval", 2, Number)];
+const COMPANION: Layout =
+    &[("bMaxBurst", 1, In(Burst)), ("bmAttributes", 1, CompanionAttributes), ("wBytesPerInterval", 2, PerInterval)];
 
-const ISOCHRONOUS_COMPANION: Layout = &[("wReserved", 2, Number), ("dwBytesPerInterval", 4, Number)];
+const ISOCHRONOUS_COMPANION: Layout = &[("wReserved", 2, Number), ("dwBytesPerInterval", 4, PerInterval)];
 
-const BOS: Layout = &[("wTotalLength", 2, Number), ("bNumDeviceCaps", 1, Number)];
+const BOS: Layout = &[("wTotalLength", 2, In(Size)), ("bNumDeviceCaps", 1, Number)];
 
 const CAPABILITY: Layout = &[("bDevCapabilityType", 1, Number)];
 
 const EXTENSION: Layout = &[("bmAttributes", 4, Extension)];
 
 const SUPER_SPEED: Layout = &[
-    ("bmAttributes", 1, Number),
+    ("bmAttributes", 1, LatencyTolerance),
     ("wSpeedsSupported", 2, Speeds),
-    ("bFunctionalitySupport", 1, Number),
-    ("bU1DevExitLat", 1, Number),
-    ("wU2DevExitLat", 2, Number),
+    ("bFunctionalitySupport", 1, LowestSpeed),
+    ("bU1DevExitLat", 1, In(Micros)),
+    ("wU2DevExitLat", 2, In(Micros)),
 ];
 
 const SUPER_SPEED_PLUS: Layout = &[
     ("bReserved", 1, Number),
-    ("bmAttributes", 4, Number),
-    ("wFunctionalitySupport", 2, Number),
+    ("bmAttributes", 4, SublinkCount),
+    ("wFunctionalitySupport", 2, Lanes),
     ("wReserved", 2, Number),
 ];
 
@@ -126,12 +129,12 @@ const CONTAINER: Layout = &[("bReserved", 1, Number), ("ContainerID", 16, Uuid)]
 
 const PLATFORM: Layout = &[("bReserved", 1, Number), ("PlatformCapabilityUUID", 16, Uuid)];
 
-const WEB_USB: Layout = &[("bcdVersion", 2, Bcd), ("bVendorCode", 1, Number), ("iLandingPage", 1, Number)];
+const WEB_USB: Layout = &[("bcdVersion", 2, Bcd), ("bVendorCode", 1, Id), ("iLandingPage", 1, Number)];
 
 const MICROSOFT_OS_2: Layout = &[
     ("dwWindowsVersion", 4, Id),
-    ("wMSOSDescriptorSetTotalLength", 2, Number),
-    ("bMS_VendorCode", 1, Number),
+    ("wMSOSDescriptorSetTotalLength", 2, In(Size)),
+    ("bMS_VendorCode", 1, Id),
     ("bAltEnumCode", 1, Number),
 ];
 
@@ -194,7 +197,11 @@ pub(crate) fn descriptor(kind: u8) -> Shape {
         0x31 => ISOCHRONOUS_COMPANION,
         _ => UNKNOWN,
     };
-    let rest = if kind == 0x2a { HUB_3 } else { UNKNOWN };
+    let rest = match kind {
+        0x29 => HUB_2,
+        0x2a => HUB_3,
+        _ => UNKNOWN,
+    };
     let shape = Shape::new(type_name(kind), [fields, rest, UNKNOWN]);
     Shape { optional: if kind == 5 { AUDIO_ENDPOINT } else { UNKNOWN }, ..shape }
 }

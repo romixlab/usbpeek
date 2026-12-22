@@ -15,6 +15,7 @@ mod class;
 mod functional;
 mod layout;
 mod meaning;
+mod quantity;
 mod report;
 
 pub use class::class_name;
@@ -107,6 +108,7 @@ fn split(bytes: &[u8], speed: Option<Speed>) -> Vec<Block> {
     let mut out = Vec::new();
     let mut at = 0;
     let mut family = Family::default();
+    let mut context = Context::new(speed);
     while let Some(rest) = bytes.get(at..).filter(|r| !r.is_empty()) {
         let length = usize::from(rest[0]);
         if length < 2 || length > rest.len() {
@@ -117,7 +119,7 @@ fn split(bytes: &[u8], speed: Option<Speed>) -> Vec<Block> {
         if let [_, INTERFACE, _, _, _, class, subclass, protocol, ..] = *bytes {
             family = Family::of(class, subclass, protocol);
         }
-        out.push(decode(at, bytes, speed, family));
+        out.push(decode(at, bytes, &mut context, family));
         at += length;
     }
     out
@@ -140,13 +142,13 @@ fn undecoded(at: usize, rest: &[u8]) -> Block {
     }
 }
 
-fn decode(at: usize, bytes: &[u8], speed: Option<Speed>, family: Family) -> Block {
+fn decode(at: usize, bytes: &[u8], context: &mut Context, family: Family) -> Block {
     let kind = bytes[1];
     let shape = match kind {
         CAPABILITY => capability(bytes),
         _ => functional::shape(family, bytes).unwrap_or_else(|| descriptor(kind)),
     };
-    let mut reader = Reader { at, bytes, next: 0, context: Context::new(speed), fields: Vec::new() };
+    let mut reader = Reader { at, bytes, next: 0, context, fields: Vec::new() };
     let complete = reader.shape(&shape);
     let mut warnings = Vec::new();
     if !complete {
@@ -179,7 +181,7 @@ struct Reader<'a> {
     at: usize,
     bytes: &'a [u8],
     next: usize,
-    context: Context,
+    context: &'a mut Context,
     fields: Vec<Field>,
 }
 
@@ -231,7 +233,7 @@ impl Reader<'_> {
             offset: self.at + self.next,
             length,
             value,
-            text: meaning.text(bytes, value.unwrap_or_default(), &mut self.context),
+            text: meaning.text(bytes, value.unwrap_or_default(), self.context),
         });
         self.next += length;
         true

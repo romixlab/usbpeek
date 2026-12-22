@@ -57,12 +57,12 @@ fn a_serial_port_is_nested_and_named() {
     assert_eq!(names(&control.children), ["CDC header", "Endpoint"]);
     assert_eq!(text(&control.children[1], "bEndpointAddress"), Some("2 IN"));
     assert_eq!(text(&control.children[1], "bmAttributes"), Some("interrupt"));
-    assert_eq!(text(&control.children[1], "bInterval"), Some("32 ms"));
+    assert_eq!(text(&control.children[1], "bInterval"), Some("every 32 ms, up to 250 B/s"));
 
     let bulk = &configuration.children[2].children[0];
     assert_eq!(text(bulk, "bEndpointAddress"), Some("1 OUT"));
     assert_eq!(bulk.fields[4].value, Some(512));
-    assert_eq!(text(bulk, "bInterval"), None);
+    assert_eq!(text(bulk, "bInterval"), Some("never refuses data (NAK)"));
 }
 
 #[test]
@@ -73,8 +73,8 @@ fn the_speed_decides_intervals_and_currents() {
         (text(&top[1], "bMaxPower").map(str::to_owned), text(endpoint, "bInterval").map(str::to_owned))
     };
     let some = |s: &str| Some(s.to_owned());
-    assert_eq!(interval(Some(Speed::Full)), (some("100 mA"), some("9 ms")));
-    assert_eq!(interval(Some(Speed::Super)), (some("400 mA"), some("32 ms")));
+    assert_eq!(interval(Some(Speed::Full)), (some("100 mA"), some("every 9 ms, up to 888 B/s")));
+    assert_eq!(interval(Some(Speed::Super)), (some("400 mA"), some("every 32 ms")));
     assert_eq!(interval(None), (None, None));
 }
 
@@ -89,7 +89,7 @@ fn a_companion_belongs_to_its_endpoint() {
     let top = descriptors(&bytes, Some(Speed::Super));
     let endpoint = &top[0].children[0].children[0];
     assert_eq!(names(&endpoint.children), ["SuperSpeed endpoint companion"]);
-    assert_eq!(text(endpoint, "bInterval"), Some("16 ms"));
+    assert_eq!(text(endpoint, "bInterval"), Some("every 16 ms"));
 }
 
 #[test]
@@ -98,7 +98,7 @@ fn a_high_bandwidth_endpoint_says_how_many_packets() {
     let blocks = descriptors(&isochronous, Some(Speed::High));
     assert_eq!(text(&blocks[0], "wMaxPacketSize"), Some("3 x 1024 bytes"));
     assert_eq!(text(&blocks[0], "bmAttributes"), Some("isochronous, asynchronous, data"));
-    assert_eq!(text(&blocks[0], "bInterval"), Some("125 us"));
+    assert_eq!(text(&blocks[0], "bInterval"), Some("every 125 us, up to 24.576 MB/s"));
 }
 
 #[test]
@@ -168,4 +168,63 @@ fn a_length_past_the_end_stops_the_decoding() {
     let blocks = descriptors(&[9, 4, 0, 0, 0, 3, 0, 0, 0, 7, 5, 0x81], None);
     assert_eq!(names(&blocks), ["Interface", "Undecoded"]);
     assert_eq!(blocks[1].warnings, ["a descriptor of 7 bytes, but only 3 are left"]);
+}
+
+/// What `bInterval` says for an endpoint of 64 bytes, by its address, transfer type and speed.
+fn interval(speed: Speed, address: u8, attributes: u8, interval: u8) -> String {
+    let blocks = descriptors(&[7, 5, address, attributes, 64, 0, interval], Some(speed));
+    text(&blocks[0], "bInterval").expect("a text").to_owned()
+}
+
+#[test]
+fn an_interval_means_something_else_at_each_speed_and_type() {
+    const ISOCHRONOUS: u8 = 1;
+    const BULK: u8 = 2;
+    const INTERRUPT: u8 = 3;
+    let texts = [
+        interval(Speed::Low, 0x81, INTERRUPT, 10),
+        interval(Speed::Full, 0x81, INTERRUPT, 1),
+        interval(Speed::Full, 0x81, ISOCHRONOUS, 4),
+        interval(Speed::High, 0x81, INTERRUPT, 1),
+        interval(Speed::High, 0x81, INTERRUPT, 4),
+        interval(Speed::High, 0x81, INTERRUPT, 0),
+        interval(Speed::Full, 0x01, BULK, 1),
+        interval(Speed::High, 0x81, BULK, 1),
+        interval(Speed::High, 0x01, BULK, 0),
+        interval(Speed::High, 0x01, BULK, 4),
+    ];
+    let expected = [
+        "every 10 ms, up to 6.4 kB/s",
+        "every 1 ms, up to 64 kB/s",
+        "every 8 ms, up to 8 kB/s",
+        "every 125 us, up to 512 kB/s",
+        "every 1 ms, up to 64 kB/s",
+        "outside 1 to 16",
+        "not used",
+        "not used",
+        "never refuses data (NAK)",
+        "refuses data (NAK) at most once in 500 us",
+    ];
+    assert_eq!(texts, expected);
+}
+
+#[test]
+fn a_companion_says_how_much_its_endpoint_moves() {
+    let interrupt = [7, 5, 0x81, 3, 0, 4, 4, 6, 0x30, 1, 0, 0, 8];
+    let companion = &descriptors(&interrupt, Some(Speed::Super))[1];
+    assert_eq!(text(companion, "bMaxBurst"), Some("up to 2 packets in a burst"));
+    assert_eq!(text(companion, "wBytesPerInterval"), Some("2048 bytes every 1 ms, up to 2.048 MB/s"));
+    let bulk = [7, 5, 0x81, 2, 0, 4, 0, 6, 0x30, 15, 4, 0, 0];
+    let companion = &descriptors(&bulk, Some(Speed::Super))[1];
+    assert_eq!(text(companion, "bmAttributes"), Some("16 streams"));
+    assert_eq!(text(companion, "wBytesPerInterval"), Some("not periodic"));
+}
+
+#[test]
+fn a_hub_descriptor_in_milliseconds_and_milliamperes() {
+    let high = &descriptors(&[9, 0x29, 4, 0xe0, 0, 50, 100, 0, 0xff], None)[0];
+    assert_eq!((text(high, "bPwrOn2PwrGood"), text(high, "bHubContrCurrent")), (Some("100 ms"), Some("100 mA")));
+    let fast = &descriptors(&[12, 0x2a, 4, 0, 0, 50, 25, 4, 0x90, 1, 0, 0], None)[0];
+    let texts = ["bHubContrCurrent", "bHubHdrDecLat", "wHubDelay"].map(|name| text(fast, name));
+    assert_eq!(texts, [Some("100 mA"), Some("400 ns"), Some("400 ns")]);
 }
