@@ -1,5 +1,6 @@
 //! The binary, as a person runs it.
 
+mod compare;
 mod json;
 mod text;
 mod watch;

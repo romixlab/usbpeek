@@ -1,8 +1,9 @@
 //! The command line.
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueHint};
 use clap_complete::ArgValueCompleter;
 use std::path::PathBuf;
+use std::time::Duration;
 use vc_ui::ColorFlag;
 
 /// The USB tree of this PC, and every descriptor of a device
@@ -21,8 +22,10 @@ Examples:
   usbpeek show c0de:cafe --raw         the same by id, with the bytes
   usbpeek tui                          the live tree, with the details beside it
   usbpeek watch                        each plug and unplug as it happens
+  usbpeek top                          how busy each device is
   usbpeek --json > snapshot.json       save the tree
   usbpeek --from snapshot.json         look at a saved one
+  usbpeek diff snapshot.json           what changed since
 
 Exit codes:
   0  done
@@ -91,6 +94,39 @@ Examples:
   usbpeek watch           print changes until Ctrl-C
   usbpeek watch --json    the same for a program, one object on each line")]
     Watch,
+    /// How busy each device is, the busiest first
+    ///
+    /// It counts the transfers that the kernel starts for each device. Reading the counters sends nothing to a device.
+    #[command(after_long_help = "\
+Examples:
+  usbpeek top                     measure every second until q
+  usbpeek top --every 10          every ten seconds
+  usbpeek top --count 1 --json    one second, as JSON")]
+    Top {
+        #[command(flatten)]
+        pace: Pace,
+    },
+    /// What two devices or two saved trees do not have in common
+    ///
+    /// For a device that works on one PC and not on another: save the tree of each with --json, then compare. An
+    /// argument that names a file is a saved tree, any other a device of this PC.
+    #[command(after_long_help = "\
+Examples:
+  usbpeek diff good.json bad.json                       two saved trees
+  usbpeek diff before.json                              a saved tree and this PC now
+  usbpeek diff good.json bad.json --device c0de:cafe    one device in two trees
+  usbpeek diff 1-1.2 1-1.4                              two devices of this PC")]
+    Diff {
+        /// A saved tree, or a device
+        #[arg(add = ArgValueCompleter::new(vc_complete::values(crate::source::completions)), value_hint = ValueHint::FilePath)]
+        a: String,
+        /// The other one; without it this PC as it is now
+        #[arg(value_hint = ValueHint::FilePath)]
+        b: Option<String>,
+        /// Compare only this device of the two trees
+        #[arg(long, value_name = "DEVICE")]
+        device: Option<String>,
+    },
     /// The live tree beside everything about the selected device
     ///
     /// New devices are marked for ten seconds, unplugged ones stay struck through for a minute. The line at the
@@ -112,6 +148,22 @@ Examples:
   usbpeek tui --from snapshot.json   a saved tree"
     )]
     Tui,
+}
+
+/// How often `top` measures.
+#[derive(Debug, Args)]
+pub(crate) struct Pace {
+    /// Seconds between two lines
+    #[arg(long, value_name = "SECONDS", default_value = "1", value_parser = seconds)]
+    pub(crate) every: Duration,
+    /// Stop after this many
+    #[arg(long, value_name = "N")]
+    pub(crate) count: Option<u64>,
+}
+
+fn seconds(text: &str) -> Result<Duration, &'static str> {
+    let seconds = text.parse::<u16>().ok().filter(|n| *n > 0);
+    seconds.map(|n| Duration::from_secs(n.into())).ok_or("whole seconds, from 1 to 65535")
 }
 
 #[cfg(test)]

@@ -51,6 +51,21 @@ Run `usbpeek tui` to see the tree on the left and the selected device on the rig
 
 The bottom line lists the keys. Press `/` to filter the tree, and `q` to quit.
 
+## Compare two trees
+
+A device sometimes works on one computer and not on another. Save the tree on each computer, and then compare the two files:
+
+```sh
+usbpeek --json > good.json
+usbpeek diff good.json bad.json --device 1209:0001
+```
+
+The output lists what differs, such as the driver, the speed, or a field of a descriptor. Without `--device`, usbpeek compares the whole trees. With one file, it compares that file with this computer.
+
+## See which device is busy
+
+Run `usbpeek top` to see how many transfers per second the kernel starts for each device. Press `q` to quit.
+
 ## Watch devices come and go
 
 The command `usbpeek watch` prints a line each time a device is plugged in (`+`), unplugged (`-`), or changed (`~`). A change is, for example, a new driver or a new device file. Press Ctrl-C to stop.

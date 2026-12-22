@@ -39,6 +39,7 @@ usbpeek shows the USB tree of a Linux PC and decodes the descriptors of its devi
 - New state that tells one unit from another goes into `redact`.
 - Pure Rust, no `-sys` crates. Dependencies come with `default-features = false`.
 - What the live view shows and does is in `tui/state.rs`, without drawing. Its tests run on a terminal made of text.
+- A change to the JSON fails a test of `usbpeek_types`: when it is meant, run that test with `BLESS=1` and commit the schema.
 - Library crates return typed errors and never print.
 
 ## Tests

@@ -10,6 +10,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 - Marks for a USB 3 device at USB 2 speed and for a port that reported too much current (TREE-2).
 - `usbpeek show DEVICE` prints one device in full; `--raw` adds the bytes (SHOW-1).
 - Standard descriptors and device capabilities decoded, with a warning where one is malformed (DEC-1).
+- `usbpeek diff`: what two devices, or two saved trees, do not have in common (CLI-2).
+- `usbpeek top`: transfers per second for each device (LIVE-2).
+- USB-C ports in use with their roles, power mode and partner (TREE-3).
+- The JSON schema of the output in git (JSON-3), and a fuzz target for the decoder (DEC-3).
 - Every field with a unit says it: intervals in ms or us with the data rate, sizes, latencies, currents (DEC-4).
 - HID, CDC, audio, MIDI, video and firmware update descriptors decoded, and HID report descriptors (DEC-2).
 - `--json` for the tree and for one device; `--from FILE` reads a saved tree (JSON-1).

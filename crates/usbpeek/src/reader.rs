@@ -1,7 +1,7 @@
 //! The tree from sysfs.
 
 use crate::ids::UsbIds;
-use crate::{Error, VERSION, nodes};
+use crate::{Error, VERSION, nodes, type_c};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::Read as _;
@@ -20,6 +20,7 @@ const HUB_CLASS: u8 = 9;
 #[derive(Clone, Debug)]
 pub struct Reader {
     devices: PathBuf,
+    type_c: PathBuf,
     ids: UsbIds,
 }
 
@@ -31,7 +32,7 @@ impl Reader {
 
     /// Another sysfs directory, such as a copy from another PC.
     pub fn new(sysfs: &Path, ids: UsbIds) -> Self {
-        Self { devices: sysfs.join("bus/usb/devices"), ids }
+        Self { devices: sysfs.join("bus/usb/devices"), type_c: sysfs.join("class/typec"), ids }
     }
 
     /// The tree as it is now. A device that goes away while it is read is left out.
@@ -54,7 +55,7 @@ impl Reader {
         }
         let mut root_hubs: Vec<_> = found.root_hubs.iter().filter_map(|path| self.device(path, &found)).collect();
         root_hubs.sort_by_key(|hub| hub.bus);
-        Ok(Snapshot { schema: SCHEMA, version: VERSION.to_owned(), root_hubs })
+        Ok(Snapshot { schema: SCHEMA, version: VERSION.to_owned(), root_hubs, type_c: type_c::ports(&self.type_c) })
     }
 
     /// The device with everything below it; none when it is gone.
@@ -166,6 +167,7 @@ fn port(number: u8, folder: Option<&Path>) -> Port {
         connect_type: text("connect_type"),
         over_current_count: text("over_current_count").and_then(|t| t.parse().ok()),
         peer: folder.and_then(|f| link_name(&f.join("peer"))),
+        type_c: folder.and_then(|f| link_name(&f.join("connector"))),
         device: None,
     }
 }

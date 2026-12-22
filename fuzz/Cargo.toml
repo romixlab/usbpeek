@@ -1,0 +1,24 @@
+[package]
+name = "usbpeek_fuzz"
+description = "The fuzz target of the descriptor decoder"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+usbpeek_testkit = { path = "../crates/usbpeek_testkit" }
+
+[[bin]]
+name = "decode"
+path = "fuzz_targets/decode.rs"
+test = false
+doc = false
+bench = false
+
+# a workspace of its own: it needs a nightly compiler and libFuzzer
+[workspace]

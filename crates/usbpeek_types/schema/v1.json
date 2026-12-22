@@ -1,0 +1,1055 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Output",
+  "description": "What usbpeek writes, by the command that writes it.",
+  "type": "object",
+  "properties": {
+    "detail": {
+      "description": "`usbpeek show DEVICE --json`.",
+      "$ref": "#/$defs/Detail"
+    },
+    "diff": {
+      "description": "`usbpeek diff A B --json`.",
+      "$ref": "#/$defs/Diff"
+    },
+    "message": {
+      "description": "`usbpeek --json` writes the first kind without its `type`; `watch` and `top` write one on each line.",
+      "$ref": "#/$defs/Message"
+    }
+  },
+  "required": [
+    "message",
+    "detail",
+    "diff"
+  ],
+  "$defs": {
+    "Activity": {
+      "description": "What the devices did in one interval.",
+      "type": "object",
+      "properties": {
+        "devices": {
+          "description": "The devices, the busiest first.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Load"
+          }
+        },
+        "interval_ms": {
+          "description": "How long the interval was.",
+          "$ref": "#/$defs/Milliseconds"
+        },
+        "time": {
+          "description": "The end of the interval, in RFC 3339 with the offset of the PC.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "time",
+        "interval_ms",
+        "devices"
+      ]
+    },
+    "Block": {
+      "description": "A decoded descriptor with the ones that belong to it.",
+      "type": "object",
+      "properties": {
+        "children": {
+          "description": "The descriptors that belong to it.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Block"
+          }
+        },
+        "fields": {
+          "description": "Its fields, in order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Field"
+          }
+        },
+        "length": {
+          "description": "Its own length in bytes, without the children.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "name": {
+          "description": "What it is: `Device`, `Interface`, `Endpoint`, ...",
+          "type": "string"
+        },
+        "offset": {
+          "description": "Where it starts in the raw bytes.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "type": {
+          "description": "`bDescriptorType`; 0 for bytes that are no descriptor.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "warnings": {
+          "description": "What is wrong with it.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "offset",
+        "length",
+        "fields"
+      ]
+    },
+    "Change": {
+      "description": "A device that came, went or changed.",
+      "type": "object",
+      "properties": {
+        "before": {
+          "description": "What it was before, when it changed.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Device"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "device": {
+          "description": "The device, without the ones on its ports.",
+          "$ref": "#/$defs/Device"
+        },
+        "what": {
+          "description": "What happened to it.",
+          "$ref": "#/$defs/What"
+        }
+      },
+      "required": [
+        "what",
+        "device"
+      ]
+    },
+    "Class": {
+      "description": "A class triple with its name.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "description": "The class code.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "name": {
+          "description": "What the three mean.",
+          "type": "string"
+        },
+        "protocol": {
+          "description": "The protocol code.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "subclass": {
+          "description": "The subclass code.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "code",
+        "subclass",
+        "protocol",
+        "name"
+      ]
+    },
+    "Detail": {
+      "description": "One device with its descriptors decoded.",
+      "type": "object",
+      "properties": {
+        "bos": {
+          "description": "The binary device object store: what the device can do beyond USB 2.0.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Block"
+          }
+        },
+        "descriptors": {
+          "description": "The device descriptor and the configurations, nested.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Block"
+          }
+        },
+        "device": {
+          "description": "The device and what hangs off it.",
+          "$ref": "#/$defs/Device"
+        },
+        "reports": {
+          "description": "The HID report descriptors, decoded.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Report"
+          }
+        },
+        "schema": {
+          "description": "[`SCHEMA`] of the writer.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "version": {
+          "description": "The usbpeek version that wrote it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "version",
+        "device",
+        "descriptors",
+        "bos"
+      ]
+    },
+    "Device": {
+      "description": "A device, a hub or a root hub.",
+      "type": "object",
+      "properties": {
+        "address": {
+          "description": "The address on the bus; a new one at every plug.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "bus": {
+          "description": "The bus number.",
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "capable_of": {
+          "description": "The higher speed it could run at, when it runs below that.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Speed"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "class": {
+          "description": "The device class.",
+          "$ref": "#/$defs/Class"
+        },
+        "device_version": {
+          "description": "The release number of the device itself (`bcdDevice`).",
+          "type": "string"
+        },
+        "id": {
+          "description": "Vendor and product id.",
+          "$ref": "#/$defs/UsbId"
+        },
+        "interfaces": {
+          "description": "The interfaces of the active configuration.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Interface"
+          }
+        },
+        "kind": {
+          "description": "What it is in the tree.",
+          "$ref": "#/$defs/Kind"
+        },
+        "manufacturer": {
+          "description": "The manufacturer string of the device.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "max_power_ma": {
+          "description": "The most current it says it draws from the bus.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Milliamps"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "description": "The best name there is: the device's own, else the one from usb.ids, else its class.",
+          "type": "string"
+        },
+        "node": {
+          "description": "The device file of the device as a whole, `/dev/bus/usb/BBB/DDD`.",
+          "type": "string"
+        },
+        "path": {
+          "description": "The place in the tree as the kernel names it: `1-1.2`, or `usb1` for a root hub.",
+          "type": "string"
+        },
+        "ports": {
+          "description": "The ports of a hub, empty ones included.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Port"
+          }
+        },
+        "power_state": {
+          "description": "Runtime power management: `active`, `suspended`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "product": {
+          "description": "The product string of the device.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "product_name": {
+          "description": "The product's name in usb.ids.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "raw": {
+          "description": "The descriptors as the device sent them.",
+          "$ref": "#/$defs/Raw"
+        },
+        "removable": {
+          "description": "Whether it can be unplugged.",
+          "$ref": "#/$defs/Removable"
+        },
+        "self_powered": {
+          "description": "Whether it says it has a supply of its own.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "serial": {
+          "description": "The serial number of the device.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "speed": {
+          "description": "The speed it runs at.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Speed"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "urbs": {
+          "description": "The transfers the kernel has started for it so far.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "usb_version": {
+          "description": "The USB version the device reports, such as `2.10`.",
+          "type": "string"
+        },
+        "vendor_name": {
+          "description": "The vendor's name in usb.ids.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "kind",
+        "bus",
+        "address",
+        "id",
+        "name",
+        "class",
+        "usb_version",
+        "device_version",
+        "removable",
+        "node",
+        "interfaces",
+        "ports",
+        "raw"
+      ]
+    },
+    "DeviceDiff": {
+      "description": "The differences between two devices.",
+      "type": "object",
+      "properties": {
+        "a": {
+          "description": "The place of the first.",
+          "type": "string"
+        },
+        "b": {
+          "description": "The place of the second.",
+          "type": "string"
+        },
+        "differences": {
+          "description": "What differs, in the order of the descriptors.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Difference"
+          }
+        },
+        "name": {
+          "description": "The name of the first.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "a",
+        "b",
+        "name",
+        "differences"
+      ]
+    },
+    "Diff": {
+      "description": "What two devices, or two trees, do not have in common: `usbpeek diff --json`.",
+      "type": "object",
+      "properties": {
+        "changed": {
+          "description": "The devices that both have and that are not the same.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DeviceDiff"
+          }
+        },
+        "only_a": {
+          "description": "The devices that only the first tree has, without the ones on their ports.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Device"
+          }
+        },
+        "only_b": {
+          "description": "The devices that only the second tree has.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Device"
+          }
+        },
+        "schema": {
+          "description": "[`SCHEMA`] of the writer.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "version": {
+          "description": "The usbpeek version that wrote it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "version",
+        "only_a",
+        "only_b",
+        "changed"
+      ]
+    },
+    "Difference": {
+      "description": "Something that is not the same on both sides.",
+      "type": "object",
+      "properties": {
+        "a": {
+          "description": "What the first says; empty for a whole descriptor or interface, none when it is not there.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "b": {
+          "description": "What the second says.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "What it is: `Configuration 1 / Interface 0 / Endpoint 1 IN / bInterval`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "Field": {
+      "description": "A field of a descriptor.",
+      "type": "object",
+      "properties": {
+        "length": {
+          "description": "Its length in bytes.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "name": {
+          "description": "The name in the USB specification.",
+          "type": "string"
+        },
+        "offset": {
+          "description": "Where it starts in the raw bytes.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "text": {
+          "description": "What the value means.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "value": {
+          "description": "The number it holds, unless it is longer than 8 bytes.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "name",
+        "offset",
+        "length"
+      ]
+    },
+    "Hex": {
+      "description": "Bytes, written as one hex string.",
+      "type": "string"
+    },
+    "Interface": {
+      "description": "An interface of a device.",
+      "type": "object",
+      "properties": {
+        "alternate": {
+          "description": "The active alternate setting.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "class": {
+          "description": "The interface class.",
+          "$ref": "#/$defs/Class"
+        },
+        "driver": {
+          "description": "The kernel driver bound to it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "The interface's own name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nodes": {
+          "description": "What the driver made of it: device files and network interfaces.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Node"
+          }
+        },
+        "number": {
+          "description": "`bInterfaceNumber`.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "report_descriptor": {
+          "description": "The HID report descriptor, of the interfaces that have one.",
+          "$ref": "#/$defs/Hex"
+        }
+      },
+      "required": [
+        "number",
+        "alternate",
+        "class",
+        "nodes"
+      ]
+    },
+    "Kind": {
+      "description": "What a device is in the tree.",
+      "oneOf": [
+        {
+          "description": "The hub inside a host controller.",
+          "type": "string",
+          "const": "root_hub"
+        },
+        {
+          "description": "A hub.",
+          "type": "string",
+          "const": "hub"
+        },
+        {
+          "description": "Anything else.",
+          "type": "string",
+          "const": "device"
+        }
+      ]
+    },
+    "Load": {
+      "description": "What one device did in an interval.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Its vendor and product id.",
+          "$ref": "#/$defs/UsbId"
+        },
+        "name": {
+          "description": "Its name.",
+          "type": "string"
+        },
+        "path": {
+          "description": "The place of the device.",
+          "type": "string"
+        },
+        "transfers": {
+          "description": "The transfers the kernel started for it.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "path",
+        "id",
+        "name",
+        "transfers"
+      ]
+    },
+    "Message": {
+      "description": "A line of `usbpeek watch --json`.",
+      "oneOf": [
+        {
+          "description": "The first line: the tree when the watch began.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "snapshot"
+            }
+          },
+          "$ref": "#/$defs/Snapshot",
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Every later line: what changed, and the tree after it.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "update"
+            }
+          },
+          "$ref": "#/$defs/Update",
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Every line of `usbpeek top --json`: what the devices did since the one before.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "activity"
+            }
+          },
+          "$ref": "#/$defs/Activity",
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    },
+    "Milliamps": {
+      "description": "A current in milliamperes.",
+      "type": "integer",
+      "format": "uint16",
+      "maximum": 65535,
+      "minimum": 0
+    },
+    "Milliseconds": {
+      "description": "A time in milliseconds.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "Node": {
+      "description": "Something the kernel made from an interface.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "The device file (`/dev/ttyACM0`), or the name of a network interface.",
+          "type": "string"
+        },
+        "subsystem": {
+          "description": "The kernel subsystem: `tty`, `block`, `net`, `hidraw`, ...",
+          "type": "string"
+        }
+      },
+      "required": [
+        "subsystem",
+        "name"
+      ]
+    },
+    "Partner": {
+      "description": "What is plugged into a USB-C port.",
+      "type": "object",
+      "properties": {
+        "accessory": {
+          "description": "`analog_audio` or `debug` for an accessory without USB.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "description": "The product type it says it is: `peripheral`, `hub`, `ama`, ...",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "power_delivery": {
+          "description": "Whether it speaks USB Power Delivery.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "Port": {
+      "description": "A port of a hub.",
+      "type": "object",
+      "properties": {
+        "connect_type": {
+          "description": "How devices connect to it: `hotplug`, `hardwired`, `not used`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "device": {
+          "description": "What is plugged in.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Device"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "number": {
+          "description": "The port number, from 1.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "over_current_count": {
+          "description": "How often the hub reported too much current on it.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "peer": {
+          "description": "The same socket's port on the bus of the other generation, such as `usb2-port1`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "description": "The kernel's state of the port: `not attached`, `configured`, ...",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "type_c": {
+          "description": "The USB-C port it belongs to, such as `port0`, where the kernel links them.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "number"
+      ]
+    },
+    "Raw": {
+      "description": "The descriptors as the device sent them.",
+      "type": "object",
+      "properties": {
+        "bos": {
+          "description": "The binary device object store; empty when the device has none.",
+          "$ref": "#/$defs/Hex"
+        },
+        "descriptors": {
+          "description": "The device descriptor, then every configuration.",
+          "$ref": "#/$defs/Hex"
+        }
+      },
+      "required": [
+        "descriptors",
+        "bos"
+      ]
+    },
+    "Removable": {
+      "description": "Whether a device can be unplugged.",
+      "oneOf": [
+        {
+          "description": "It sits in a socket.",
+          "type": "string",
+          "const": "removable"
+        },
+        {
+          "description": "It is built in.",
+          "type": "string",
+          "const": "fixed"
+        },
+        {
+          "description": "The firmware does not say.",
+          "type": "string",
+          "const": "unknown"
+        }
+      ]
+    },
+    "Report": {
+      "description": "What the reports of a HID interface hold.",
+      "type": "object",
+      "properties": {
+        "interface": {
+          "description": "`bInterfaceNumber` of the interface.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "items": {
+          "description": "The items of its report descriptor. Offsets count from the start of that descriptor.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Block"
+          }
+        }
+      },
+      "required": [
+        "interface",
+        "items"
+      ]
+    },
+    "Snapshot": {
+      "description": "The USB tree at one moment.",
+      "type": "object",
+      "properties": {
+        "root_hubs": {
+          "description": "The root hubs, by bus number. Everything else hangs off their ports.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Device"
+          }
+        },
+        "schema": {
+          "description": "[`SCHEMA`] of the writer.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "type_c": {
+          "description": "The USB-C ports, where the kernel has a driver for them.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TypeC"
+          }
+        },
+        "version": {
+          "description": "The usbpeek version that wrote it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "version",
+        "root_hubs"
+      ]
+    },
+    "Speed": {
+      "description": "The signalling speed of a device, slowest first.",
+      "oneOf": [
+        {
+          "description": "Low speed.",
+          "type": "string",
+          "const": "1.5M"
+        },
+        {
+          "description": "Full speed.",
+          "type": "string",
+          "const": "12M"
+        },
+        {
+          "description": "High speed.",
+          "type": "string",
+          "const": "480M"
+        },
+        {
+          "description": "`SuperSpeed`.",
+          "type": "string",
+          "const": "5G"
+        },
+        {
+          "description": "`SuperSpeed+` at 10 Gbit/s.",
+          "type": "string",
+          "const": "10G"
+        },
+        {
+          "description": "`SuperSpeed+` on two lanes.",
+          "type": "string",
+          "const": "20G"
+        }
+      ]
+    },
+    "TypeC": {
+      "description": "A USB-C port as the PC negotiated it.",
+      "type": "object",
+      "properties": {
+        "data_role": {
+          "description": "`host` or `device`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "The kernel's name, such as `port0`.",
+          "type": "string"
+        },
+        "partner": {
+          "description": "What is plugged in.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Partner"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "power_mode": {
+          "description": "How the current was agreed on: `default`, `1.5A`, `3.0A` or `usb_power_delivery`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "power_role": {
+          "description": "`source` when the PC gives power, `sink` when it takes power.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "Update": {
+      "description": "What changed at one moment.",
+      "type": "object",
+      "properties": {
+        "changes": {
+          "description": "What was unplugged, plugged in or changed, in this order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Change"
+          }
+        },
+        "snapshot": {
+          "description": "The whole tree after the changes: a reader never has to patch the one before.",
+          "$ref": "#/$defs/Snapshot"
+        },
+        "time": {
+          "description": "When, in RFC 3339 with the offset of the PC.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "time",
+        "changes",
+        "snapshot"
+      ]
+    },
+    "UsbId": {
+      "description": "Vendor and product id, written `c0de:cafe`.",
+      "type": "string"
+    },
+    "What": {
+      "description": "What happened to a device.",
+      "oneOf": [
+        {
+          "description": "It went away.",
+          "type": "string",
+          "const": "removed"
+        },
+        {
+          "description": "It is new at this place. A device that enumerated again is removed and added.",
+          "type": "string",
+          "const": "added"
+        },
+        {
+          "description": "The same device got another driver, node, interface or speed, or a port of it reported too much current.",
+          "type": "string",
+          "const": "changed"
+        }
+      ]
+    }
+  }
+}

@@ -2,7 +2,7 @@
 
 use crate::source::title;
 use std::collections::BTreeSet;
-use usbpeek::types::{Device, Kind, Port, Snapshot};
+use usbpeek::types::{Device, Kind, Port, Snapshot, TypeC};
 use vc_ui::{Paint, escape, visible_width};
 
 /// A longer name does not push the columns of every other line to the right.
@@ -29,7 +29,32 @@ pub(crate) fn draw(snapshot: &Snapshot, empty_ports: bool, paint: Paint) -> Stri
         text.push_str(whole.trim_end());
         text.push('\n');
     }
+    for port in snapshot.type_c.iter().filter(|p| empty_ports || p.partner.is_some()) {
+        text.push_str(&type_c(port, paint));
+        text.push('\n');
+    }
     text + &summary(snapshot, drawing.hidden, paint)
+}
+
+/// `USB-C port1  host, gives power (3.0A)`.
+fn type_c(port: &TypeC, paint: Paint) -> String {
+    let power = port.power_role.as_deref().map(|role| match role {
+        "source" => "gives power",
+        "sink" => "takes power",
+        other => other,
+    });
+    let mode = port.power_mode.as_deref().map(|mode| match mode {
+        "usb_power_delivery" => " (Power Delivery)".to_owned(),
+        "default" => " (default current)".to_owned(),
+        other => format!(" ({other})"),
+    });
+    let Some(partner) = &port.partner else {
+        return format!("{} {}", paint.dim("USB-C"), paint.dim(&format!("{} empty", escape(&port.name))));
+    };
+    let power = power.map(|p| format!("{p}{}", mode.unwrap_or_default()));
+    let words = [port.data_role.clone(), power, partner.kind.clone(), partner.accessory.clone()];
+    let words = words.into_iter().flatten().collect::<Vec<_>>().join(", ");
+    format!("{} {}  {}", paint.dim("USB-C"), paint.id(&escape(&port.name)), escape(&words))
 }
 
 fn summary(snapshot: &Snapshot, hidden: usize, paint: Paint) -> String {
