@@ -381,7 +381,10 @@ impl Context {
         let speed = self.speed?;
         if !self.is_periodic() {
             return Some(match byte {
-                _ if speed != Speed::High || !self.is_out => "not used".to_owned(),
+                _ if speed != Speed::High || !self.is_out => {
+                    let kind = if self.transfer == BULK { "bulk" } else { "control" };
+                    format!("not used: {kind} has no schedule")
+                }
                 0 => "never refuses data (NAK)".to_owned(),
                 _ => format!("refuses data (NAK) at most once in {}", time(MICROFRAME * u32::from(byte))),
             });
