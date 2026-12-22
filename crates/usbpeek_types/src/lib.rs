@@ -63,6 +63,49 @@ pub struct Detail {
     /// What the device itself said; none when it was not asked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked: Option<Asked>,
+    /// What the host controller made of it; only root may read that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub controller: Option<ControllerState>,
+}
+
+/// What an xHCI host controller holds about a device.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ControllerState {
+    /// The kernel's name of the controller.
+    pub controller: String,
+    /// The controller's number for the device.
+    pub slot: u8,
+    /// `configured` when it works.
+    pub state: Option<String>,
+    /// The port of the controller that leads to the device, from 1.
+    pub root_port: Option<u8>,
+    /// The link state of that port: `U0` is active, `U3` suspended.
+    pub link: Option<String>,
+    /// How much of the bandwidth for interrupt and isochronous transfers is left on that port at the device's speed.
+    #[serde(rename = "free_bandwidth_percent")]
+    pub free_bandwidth: Option<Percent>,
+    /// The endpoints in use.
+    pub endpoints: Vec<EndpointState>,
+}
+
+/// What an xHCI host controller holds about an endpoint.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct EndpointState {
+    /// `0`, `1 IN`, `2 OUT`.
+    pub name: String,
+    /// `running`, `halted` after a stall, `stopped` or `error`.
+    pub state: String,
+    /// The interval the controller really uses, for a periodic endpoint. It can be shorter than `bInterval` asks.
+    #[serde(rename = "interval_us")]
+    pub interval: Option<Microseconds>,
+    /// The bytes that are reserved in every interval.
+    #[serde(rename = "reserved_bytes")]
+    pub reserved: Option<Bytes>,
+    /// The average length that the driver told the controller to expect.
+    #[serde(rename = "average_bytes")]
+    pub average: Option<Bytes>,
 }
 
 /// What a device answered to control requests. The kernel does not keep these.
@@ -138,6 +181,8 @@ pub enum Message {
     Update(Update),
     /// Every line of `usbpeek top --json`: what the devices did since the one before.
     Activity(Activity),
+    /// Every line of `usbpeek trace --json`: a transfer that ended.
+    Transfer(Transfer),
 }
 
 /// What the devices did in one interval.
@@ -165,6 +210,65 @@ pub struct Load {
     pub name: String,
     /// The transfers the kernel started for it.
     pub transfers: u64,
+    /// What went over the bus; only root may count that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub traffic: Option<Traffic>,
+}
+
+/// What went over the bus for one device in an interval.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Traffic {
+    /// Bytes from the device.
+    pub bytes_in: Bytes,
+    /// Bytes to the device.
+    pub bytes_out: Bytes,
+    /// Transfers that failed. Cancelled ones do not count.
+    pub errors: u64,
+}
+
+/// A number of bytes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(transparent)]
+pub struct Bytes(pub u64);
+
+/// A share in percent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(transparent)]
+pub struct Percent(pub u8);
+
+/// A time in microseconds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(transparent)]
+pub struct Microseconds(pub u64);
+
+/// A transfer that ended.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Transfer {
+    /// When it ended, since 1970.
+    #[serde(rename = "time_ms")]
+    pub time: Milliseconds,
+    /// `0 IN`, `1 OUT`: the endpoint and the direction.
+    pub endpoint: String,
+    /// `control`, `bulk`, `interrupt` or `isochronous`.
+    pub kind: String,
+    /// How long it took; none when it began before the trace.
+    #[serde(rename = "took_us")]
+    pub took: Option<Microseconds>,
+    /// 0, or the negative error number of the kernel.
+    pub status: i32,
+    /// `status` in words, when it failed.
+    pub problem: Option<String>,
+    /// The bytes that went over.
+    pub length: u32,
+    /// The setup packet of a control transfer.
+    pub setup: Option<Hex>,
+    /// The data, as much of it as the kernel kept.
+    pub data: Hex,
 }
 
 /// A time in milliseconds.

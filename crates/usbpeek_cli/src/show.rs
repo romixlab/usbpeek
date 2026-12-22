@@ -3,7 +3,7 @@
 use crate::source::title;
 use crate::tree;
 use std::fmt::Write as _;
-use usbpeek::types::{Asked, Block, Detail, Device, Field, Hex, Interface, Removable};
+use usbpeek::types::{Asked, Block, ControllerState, Detail, Device, EndpointState, Field, Hex, Interface, Removable};
 use vc_ui::{HEADING, Paint, escape};
 
 /// The columns of the field names, and of their raw values.
@@ -36,6 +36,12 @@ pub(crate) fn draw(detail: &Detail, raw: bool, paint: Paint) -> String {
     }
     if let Some(asked) = &detail.asked {
         page.asked(asked);
+    }
+    if let Some(controller) = &detail.controller {
+        page.heading("Host controller");
+        for (name, value) in controller_facts(controller) {
+            page.line(1, &format!("{name:<16}{}", escape(&value)));
+        }
     }
     page.text
 }
@@ -197,6 +203,27 @@ pub(crate) fn answers(asked: &Asked) -> Vec<(String, String)> {
         out.push((format!("Port {}", port.number), format!("{}{changed}", port.state.join(", "))));
     }
     out
+}
+
+/// What the host controller holds about a device: a name and what it says.
+pub(crate) fn controller_facts(controller: &ControllerState) -> Vec<(String, String)> {
+    let state = controller.state.as_deref().unwrap_or("unknown");
+    let slot = format!("{state}, slot {} of {}", controller.slot, controller.controller);
+    let port = controller.root_port.map(|port| {
+        let link = controller.link.as_ref().map(|l| format!(", link {l}")).unwrap_or_default();
+        format!("{port}{link}")
+    });
+    let free = controller.free_bandwidth.map(|p| format!("{} % free for interrupt and isochronous transfers", p.0));
+    let facts = [("State", Some(slot)), ("Root port", port), ("Bandwidth", free)];
+    let facts = facts.into_iter().filter_map(|(name, value)| Some((name.to_owned(), value?)));
+    facts.chain(controller.endpoints.iter().map(|e| (format!("Endpoint {}", e.name), endpoint_text(e)))).collect()
+}
+
+fn endpoint_text(endpoint: &EndpointState) -> String {
+    let interval = endpoint.interval.map(|i| format!("every {}", usbpeek_decode::time_text(i)));
+    let reserved = endpoint.reserved.map(|r| format!("{} bytes reserved each time", r.0));
+    let words = [Some(endpoint.state.clone()), interval, reserved];
+    words.into_iter().flatten().collect::<Vec<_>>().join(", ")
 }
 
 pub(crate) fn is_header(field: &Field) -> bool {

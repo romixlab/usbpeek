@@ -18,6 +18,7 @@ usbpeek shows the USB tree of a Linux PC and decodes the descriptors of its devi
 | `usbpeek_types` | the JSON contract as serde types, `SCHEMA` | nothing of the workspace |
 | `usbpeek_decode` | bytes to decoded descriptors, no I/O | `usbpeek_types` |
 | `usbpeek` | the sysfs reader, selection, redaction, uevents and the comparison of trees | the two above |
+| `usbpeek_root` | what only root may read: usbmon and the xHCI state in debugfs | `usbpeek_types` |
 | `usbpeek_cli` | the binary `usbpeek`: arguments and text output | all of the above |
 | `usbpeek_testkit` | a made-up sysfs tree, tests only | nothing of the workspace |
 
@@ -34,10 +35,10 @@ usbpeek shows the USB tree of a Linux PC and decodes the descriptors of its devi
 - **Everything a device says is untrusted.** Descriptors decode without a panic whatever the bytes are, and every byte is in exactly one block (`tests/it/any_bytes.rs`). Strings go through `vc_ui::escape` before they reach a terminal.
 - **A device may go away at any moment.** A missing attribute is `None`, a missing device is left out. Neither is an error.
 - **A uevent only says when to look.** What is there comes from sysfs, so a lost message cannot leave a wrong tree.
-- **No root needed.** What needs root is an extra, and the output says what is missing.
+- **No root needed.** What needs root is an extra in `usbpeek_root`, and the output says what is missing. The command never raises its own rights. The one change it makes to the system is loading the module usbmon.
 - **The JSON is a contract.** Adding a field is free. Renaming, removing or changing the meaning of one raises `SCHEMA`.
 - New state that tells one unit from another goes into `redact`.
-- Pure Rust, no `-sys` crates. Dependencies come with `default-features = false`.
+- Dependencies come with `default-features = false`.
 - What the live view shows and does is in `tui/state.rs`, without drawing. Its tests run on a terminal made of text.
 - A change to the JSON fails a test of `usbpeek_types`: when it is meant, run that test with `BLESS=1` and commit the schema.
 - No -sys crates and no C. `io-kit-sys` and `wasm-bindgen-shared` are only in `Cargo.lock`: nusb needs them on other systems.

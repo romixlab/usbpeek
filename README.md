@@ -17,7 +17,7 @@ usb1 xHCI Host Controller            1d6b:0002  480M
 
 The tree also points out two common problems. A device that supports USB 3 but runs at USB 2 speed is marked with "can do", as the disk above. A port that reported too much current shows how many times that happened.
 
-You do not need root. The command reads what the kernel already knows from sysfs, and sends nothing to a device. Only `usbpeek show` does.
+You do not need root for this. The command reads what the kernel already knows from sysfs, and sends nothing to a device. Only `usbpeek show` does.
 
 ## Install usbpeek
 
@@ -27,9 +27,9 @@ You need a Linux PC and a [Rust toolchain](https://rustup.rs).
 cargo install --locked --git https://github.com/romixlab/usbpeek usbpeek_cli
 ```
 
-The names of vendors and products come from the file `usb.ids`, which most distributions ship in the package `hwdata`. Without that file you see the names that the devices report themselves.
+The names of vendors and products come from the file `usb.ids`, which most distributions ship in the package `hwdata`.
 
-To complete commands and connected devices with the Tab key, add this line to `~/.bashrc`. For zsh or fish, replace `bash` with the name of your shell.
+To complete commands and connected devices with the Tab key, add this line to `~/.bashrc`. For zsh or fish, change `bash`.
 
 ```sh
 source <(COMPLETE=bash usbpeek)
@@ -66,6 +66,16 @@ The output lists what differs, such as the driver, the speed, or a field of a de
 
 Run `usbpeek top` to see how many transfers per second the kernel starts for each device. Press `q` to quit.
 
+## See more as root
+
+With `sudo`, `usbpeek top` adds bytes per second and errors. `usbpeek show` adds the state of the host controller. To see each transfer of one device, run:
+
+```sh
+sudo usbpeek trace 1-1.3
+```
+
+A trace contains what the device really sends, such as the keys you press. Add `--redact` to leave the data out.
+
 ## Watch devices come and go
 
 The command `usbpeek watch` prints a line each time a device is plugged in (`+`), unplugged (`-`), or changed (`~`). Press Ctrl-C to stop.
@@ -80,7 +90,7 @@ Every command takes `--json`:
 | `usbpeek show DEVICE --json` | One device, with its descriptors decoded |
 | `usbpeek watch --json` | One JSON object per line: first the tree, then each change with the tree after it |
 
-You can save a tree and read it later, also on another PC:
+You can save a tree and read it later:
 
 ```sh
 usbpeek --json --redact > tree.json
@@ -95,6 +105,7 @@ The option `--redact` removes serial numbers, container ids, and network hardwar
 |---|---|
 | [`usbpeek`](crates/usbpeek) | Reads and watches the tree, as a Rust library |
 | [`usbpeek_decode`](crates/usbpeek_decode) | Decodes descriptors, without input or output of its own |
+| [`usbpeek_root`](crates/usbpeek_root) | Reads transfers and the host controller state, as root |
 | [`usbpeek_types`](crates/usbpeek_types) | Defines the JSON format as serde types |
 | [`usbpeek_cli`](crates/usbpeek_cli) | Contains the command |
 

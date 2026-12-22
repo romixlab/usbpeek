@@ -6,12 +6,14 @@ use jiff::Zoned;
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use ratatui::text::Line;
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::io::{self, IsTerminal as _, Write as _};
 use std::thread;
 use std::time::{Duration, Instant};
-use usbpeek::types::{Activity, Load, Message, Milliseconds, Snapshot};
+use usbpeek::types::{Activity, Bytes, Load, Message, Milliseconds, Snapshot, Traffic};
 use usbpeek::{Reader, activity};
+use usbpeek_root::{Counts, Monitor, load_usbmon};
 use vc_ui::{Exit, escape};
 
 /// Runs until the person quits, the count is reached, or the output is closed.
@@ -79,7 +81,7 @@ fn on_screen(
         }
         lines = table(&meter.read()?);
         lines.push(String::new());
-        lines.push("q quit".to_owned());
+        lines.push(meter.note.iter().map(String::as_str).chain(["q quit"]).collect::<Vec<_>>().join(" - "));
     }
     Ok(())
 }
@@ -89,34 +91,63 @@ struct Meter {
     reader: Reader,
     last: Snapshot,
     at: Instant,
+    /// The bytes on the bus, when we may count them.
+    traffic: Option<usbpeek_root::Traffic>,
+    /// Why not.
+    note: Option<String>,
 }
 
 impl Meter {
     fn new(reader: Reader) -> Result<Self, usbpeek::Error> {
+        let monitor = load_usbmon().and_then(|()| Monitor::open(0));
+        let note = monitor.as_ref().err().map(|e| match e {
+            usbpeek_root::Error::Module(cause) => format!("no bytes: {e}: {cause}"),
+            _ => "as root: bytes per second and errors too".to_owned(),
+        });
+        let traffic = monitor.ok().map(usbpeek_root::Traffic::count);
         let last = reader.snapshot()?;
-        Ok(Self { reader, last, at: Instant::now() })
+        Ok(Self { reader, last, at: Instant::now(), traffic, note })
     }
 
     /// What happened since the last reading.
-    fn read(&mut self) -> Result<Activity, usbpeek::Error> {
+    fn read(&mut self) -> Result<Activity, Box<dyn Error>> {
         let now = self.reader.snapshot()?;
         let at = Instant::now();
         let passed = at.duration_since(self.at).as_millis();
-        let activity = Activity {
+        let mut activity = Activity {
             time: Zoned::now().strftime("%Y-%m-%dT%H:%M:%S%.3f%:z").to_string(),
             interval: Milliseconds(u64::try_from(passed).unwrap_or(u64::MAX)),
             devices: activity(&self.last, &now),
         };
+        if let Some(traffic) = &self.traffic {
+            add_traffic(&mut activity.devices, &now, &traffic.take()?);
+        }
         (self.last, self.at) = (now, at);
         Ok(activity)
     }
 }
 
+/// A device without a single transfer gets zeros.
+fn add_traffic(loads: &mut [Load], now: &Snapshot, counts: &BTreeMap<(u16, u8), Counts>) {
+    let places: BTreeMap<_, _> = now.devices().into_iter().map(|d| (d.path.as_str(), (d.bus, d.address))).collect();
+    for load in loads {
+        let count = places.get(load.path.as_str()).and_then(|place| counts.get(place)).copied().unwrap_or_default();
+        let Counts { bytes_in, bytes_out, errors } = count;
+        load.traffic = Some(Traffic { bytes_in, bytes_out, errors });
+    }
+}
+
 fn table(activity: &Activity) -> Vec<String> {
+    let per_second = |count: u64| count.saturating_mul(1000) / activity.interval.0.max(1);
+    let rate = |count: u64| usbpeek_decode::rate_text(Bytes(per_second(count)));
+    let has_traffic = activity.devices.iter().any(|load| load.traffic.is_some());
     let row = |load: &Load| {
-        let rate = load.transfers.saturating_mul(1000) / activity.interval.0.max(1);
-        format!("{rate:>12}  {:<12} {}  {}", escape(&load.path), load.id, escape(&load.name))
+        let traffic =
+            load.traffic.map(|t| format!("{:>14}{:>14}{:>8}", rate(t.bytes_in.0), rate(t.bytes_out.0), t.errors));
+        let left = format!("{:>12}{}", per_second(load.transfers), traffic.unwrap_or_default());
+        format!("{left}  {:<12} {}  {}", escape(&load.path), load.id, escape(&load.name))
     };
-    let head = format!("{:>12}  {:<12} {:<9}  name", "transfers/s", "place", "id");
+    let traffic = if has_traffic { format!("{:>14}{:>14}{:>8}", "in", "out", "errors") } else { String::new() };
+    let head = format!("{:>12}{traffic}  {:<12} {:<9}  name", "transfers/s", "place", "id");
     std::iter::once(head).chain(activity.devices.iter().map(row)).collect()
 }

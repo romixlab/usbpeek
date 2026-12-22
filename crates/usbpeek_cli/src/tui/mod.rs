@@ -84,6 +84,7 @@ fn main_loop(
                 Step::Ask if may_ask => {
                     if let Some(detail) = state.detail() {
                         crate::ask(detail, redact);
+                        detail.controller = crate::controller_state(&detail.device);
                         state.answered();
                     }
                 }

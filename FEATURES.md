@@ -36,8 +36,8 @@ Status: ✅ done, 🚧 partly done, 🐛 has a known bug, 📋 planned, 💡 ide
 
 ## ROOT: more with root
 
-- 📋 **ROOT-1 usbmon**: bytes per second, errors and the transfers of one device.
-- 📋 **ROOT-2 xhci-state**: link state, endpoint contexts and free bandwidth from the host controller.
+- ✅ **ROOT-1 usbmon**: bytes per second and errors in `top`, and every transfer of one device with `usbpeek trace` (`crates/usbpeek_root/src/usbmon.rs`).
+- ✅ **ROOT-2 xhci-state**: link state, endpoint contexts and free bandwidth from the host controller, in `show` and `tui` (`crates/usbpeek_root/src/xhci.rs`).
 
 ## CLI: the command
 

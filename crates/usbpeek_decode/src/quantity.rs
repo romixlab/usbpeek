@@ -1,6 +1,7 @@
 //! Numbers with a unit: times, sizes, rates and currents.
 
 use std::time::Duration;
+use usbpeek_types::{Bytes, Microseconds};
 
 /// A field whose value counts something.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,10 +73,19 @@ pub(crate) fn time(time: Duration) -> String {
 
 /// How many bytes a second it makes, when `payload` bytes can go in every `interval`.
 pub(crate) fn throughput(payload: u64, interval: Duration) -> Option<String> {
-    Some(scaled(
-        (u128::from(payload) * 1_000_000_000).checked_div(interval.as_nanos())?,
-        ["B/s", "kB/s", "MB/s", "GB/s"],
-    ))
+    Some(scaled((u128::from(payload) * 1_000_000_000).checked_div(interval.as_nanos())?, RATES))
+}
+
+const RATES: [&str; 4] = ["B/s", "kB/s", "MB/s", "GB/s"];
+
+/// A time in the unit that suits it: `128 ms`.
+pub fn time_text(took: Microseconds) -> String {
+    time(Duration::from_micros(took.0))
+}
+
+/// The bytes of one second in the unit that suits them: `1.5 MB/s`.
+pub fn rate_text(in_a_second: Bytes) -> String {
+    scaled(in_a_second.0.into(), RATES)
 }
 
 /// The value in the largest unit that leaves at least 1, with at most three digits after the point.
@@ -97,7 +107,7 @@ fn scaled(value: u128, units: [&str; 4]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Duration, Quantity, scaled, throughput, time};
+    use super::{Bytes, Duration, Microseconds, Quantity, rate_text, scaled, throughput, time, time_text};
 
     #[test]
     fn units_follow_the_size() {
@@ -114,5 +124,7 @@ mod tests {
         assert_eq!(Quantity::Refresh.text(255), "65.536 s");
         assert_eq!(throughput(3 * 1024, Duration::from_micros(125)).as_deref(), Some("24.576 MB/s"));
         assert_eq!(throughput(1, Duration::ZERO), None);
+        assert_eq!(rate_text(Bytes(1500)), "1.5 kB/s");
+        assert_eq!(time_text(Microseconds(128_000)), "128 ms");
     }
 }

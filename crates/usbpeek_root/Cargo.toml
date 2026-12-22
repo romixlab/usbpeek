@@ -1,0 +1,21 @@
+[package]
+name = "usbpeek_root"
+description = "What only root may read about USB: the transfers from usbmon and the state of xHCI host controllers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# the first release to crates.io turns this on
+publish = false
+
+[dependencies]
+rustix = { workspace = true, features = ["process"] }
+usbpeek_types.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
