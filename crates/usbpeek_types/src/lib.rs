@@ -52,6 +52,18 @@ pub struct Detail {
     pub descriptors: Vec<Block>,
     /// The binary device object store: what the device can do beyond USB 2.0.
     pub bos: Vec<Block>,
+    /// The HID report descriptors, decoded.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reports: Vec<Report>,
+}
+
+/// What the reports of a HID interface hold.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Report {
+    /// `bInterfaceNumber` of the interface.
+    pub interface: u8,
+    /// The items of its report descriptor. Offsets count from the start of that descriptor.
+    pub items: Vec<Block>,
 }
 
 /// A line of `usbpeek watch --json`.
@@ -234,6 +246,9 @@ pub struct Interface {
     pub driver: Option<String>,
     /// What the driver made of it: device files and network interfaces.
     pub nodes: Vec<Node>,
+    /// The HID report descriptor, of the interfaces that have one.
+    #[serde(default, skip_serializing_if = "Hex::is_empty")]
+    pub report_descriptor: Hex,
 }
 
 /// Something the kernel made from an interface.
@@ -381,6 +396,13 @@ impl TryFrom<String> for UsbId {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(into = "String", try_from = "String")]
 pub struct Hex(pub Vec<u8>);
+
+impl Hex {
+    /// Whether there is not a single byte.
+    pub const fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
 
 impl fmt::Display for Hex {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

@@ -31,6 +31,13 @@ fn it_begins_with_the_tree_and_ends_with_its_reader() {
 }
 
 #[test]
+fn the_live_view_needs_a_terminal() {
+    let ran = usbpeek(&["tui"], None);
+    assert_eq!(ran.code, Some(2));
+    assert!(ran.err.contains("needs a terminal"), "{}", ran.err);
+}
+
+#[test]
 fn a_saved_tree_does_not_change() {
     let ran = usbpeek(&["watch", "--from", "snapshot.json"], None);
     assert_eq!(ran.code, Some(2));

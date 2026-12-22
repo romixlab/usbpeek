@@ -2,7 +2,7 @@
 //!
 //! [`descriptors`] reads a device descriptor and its configurations, [`bos`] the binary device object store. Both take
 //! any bytes: a wrong length or an unknown type becomes a warning on the [`Block`], and every input byte is in exactly
-//! one block. Class-specific and vendor-specific descriptors are named but not taken apart.
+//! one block. The descriptors of the common classes are taken apart too, vendor-specific ones only named.
 //!
 //! ```
 //! let hub = [9, 4, 0, 0, 1, 9, 0, 0, 0];
@@ -12,15 +12,21 @@
 //! ```
 
 mod class;
+mod functional;
 mod layout;
 mod meaning;
+mod report;
 
 pub use class::class_name;
+pub use report::report;
 
-use layout::{Layout, capability, descriptor};
+use functional::Family;
+use layout::{Layout, Repeat, Shape, capability, descriptor};
 use meaning::{Context, Meaning};
 use usbpeek_types::{Block, Field, Speed};
 
+/// Stands for bytes that are no descriptor.
+const UNDECODED: u8 = 0;
 const DEVICE: u8 = 1;
 const CONFIGURATION: u8 = 2;
 const INTERFACE: u8 = 4;
@@ -81,11 +87,11 @@ pub fn container_ids(bos: &[u8]) -> Vec<std::ops::Range<usize>> {
 
 /// Where a descriptor of this type belongs, after the ones already read.
 fn home(top: &mut Vec<Block>, kind: u8) -> &mut Vec<Block> {
-    if top.last().is_none_or(|b| b.kind != CONFIGURATION) {
-        return top;
+    let mut siblings = top;
+    if siblings.last().is_some_and(|b| b.kind == CONFIGURATION) {
+        siblings = &mut siblings.last_mut().expect("checked above").children;
     }
-    let mut siblings = &mut top.last_mut().expect("checked above").children;
-    if matches!(kind, INTERFACE | ASSOCIATION) || siblings.last().is_none_or(|b| b.kind != INTERFACE) {
+    if matches!(kind, INTERFACE | ASSOCIATION | UNDECODED) || siblings.last().is_none_or(|b| b.kind != INTERFACE) {
         return siblings;
     }
     siblings = &mut siblings.last_mut().expect("checked above").children;
@@ -100,13 +106,18 @@ fn home(top: &mut Vec<Block>, kind: u8) -> &mut Vec<Block> {
 fn split(bytes: &[u8], speed: Option<Speed>) -> Vec<Block> {
     let mut out = Vec::new();
     let mut at = 0;
+    let mut family = Family::default();
     while let Some(rest) = bytes.get(at..).filter(|r| !r.is_empty()) {
         let length = usize::from(rest[0]);
         if length < 2 || length > rest.len() {
             out.push(undecoded(at, rest));
             break;
         }
-        out.push(decode(at, &rest[..length], speed));
+        let bytes = &rest[..length];
+        if let [_, INTERFACE, _, _, _, class, subclass, protocol, ..] = *bytes {
+            family = Family::of(class, subclass, protocol);
+        }
+        out.push(decode(at, bytes, speed, family));
         at += length;
     }
     out
@@ -120,7 +131,7 @@ fn undecoded(at: usize, rest: &[u8]) -> Block {
     let field = Field { name: "bytes".to_owned(), offset: at, length: rest.len(), value: None, text: None };
     Block {
         name: "Undecoded".to_owned(),
-        kind: 0,
+        kind: UNDECODED,
         offset: at,
         length: rest.len(),
         fields: vec![field],
@@ -129,14 +140,17 @@ fn undecoded(at: usize, rest: &[u8]) -> Block {
     }
 }
 
-fn decode(at: usize, bytes: &[u8], speed: Option<Speed>) -> Block {
+fn decode(at: usize, bytes: &[u8], speed: Option<Speed>, family: Family) -> Block {
     let kind = bytes[1];
-    let (name, layouts) = if kind == CAPABILITY { capability(bytes) } else { descriptor(kind) };
+    let shape = match kind {
+        CAPABILITY => capability(bytes),
+        _ => functional::shape(family, bytes).unwrap_or_else(|| descriptor(kind)),
+    };
     let mut reader = Reader { at, bytes, next: 0, context: Context::new(speed), fields: Vec::new() };
-    let complete = layouts.iter().all(|layout| reader.take(layout));
+    let complete = reader.shape(&shape);
     let mut warnings = Vec::new();
     if !complete {
-        let expected: usize = layouts.iter().flat_map(|l| l.iter()).map(|(_, length, _)| length).sum();
+        let expected = shape.fields.iter().map(|l| span(l)).sum::<usize>() + span(shape.tail);
         warnings.push(format!("{} bytes long, the standard says {expected}", bytes.len()));
     }
     if kind == CAPABILITY && bytes.get(2) == Some(&USB_3_1_CAPABILITY) {
@@ -144,7 +158,20 @@ fn decode(at: usize, bytes: &[u8], speed: Option<Speed>) -> Block {
         while reader.field("bmSublinkSpeedAttr", 4, Meaning::Sublink) {}
     }
     reader.rest(if kind == CAPABILITY { "CapabilityData" } else { "data" });
-    Block { name, kind, offset: at, length: bytes.len(), fields: reader.fields, warnings, children: Vec::new() }
+    Block {
+        name: shape.name,
+        kind,
+        offset: at,
+        length: bytes.len(),
+        fields: reader.fields,
+        warnings,
+        children: Vec::new(),
+    }
+}
+
+/// How many bytes the fields take together.
+fn span(layout: Layout) -> usize {
+    layout.iter().map(|(_, length, _)| length).sum()
 }
 
 /// Reads the fields of one descriptor in order.
@@ -157,6 +184,37 @@ struct Reader<'a> {
 }
 
 impl Reader<'_> {
+    /// Reads all fields of `shape`; false when the bytes end before those that must be there.
+    fn shape(&mut self, shape: &Shape) -> bool {
+        let complete = shape.fields.iter().all(|layout| self.take(layout))
+            && self.repeat(shape.repeat, span(shape.tail))
+            && self.take(shape.tail);
+        if complete {
+            // stops at the first that does not fit
+            self.take(shape.optional);
+        }
+        complete
+    }
+
+    /// Reads the repeated fields, and leaves `tail` bytes for what follows them.
+    fn repeat(&mut self, repeat: Repeat, tail: usize) -> bool {
+        let said = self.fields.last().and_then(|f| f.value).and_then(|v| usize::try_from(v).ok()).unwrap_or_default();
+        let room = |reader: &Self| (reader.bytes.len() - reader.next).saturating_sub(tail);
+        match repeat {
+            Repeat::None => true,
+            Repeat::Fit(layout) => {
+                while span(layout) <= room(self) && self.take(layout) {}
+                true
+            }
+            Repeat::Counted(layout) => (0..said).all(|_| self.take(layout)),
+            Repeat::Sized(name) => {
+                while said > 0 && said <= room(self) && self.field(name, said, Meaning::Id) {}
+                true
+            }
+            Repeat::Once(name) => said == 0 || self.field(name, said, Meaning::Id),
+        }
+    }
+
     /// Reads the fields of `layout`; false when the bytes end before it does.
     fn take(&mut self, layout: Layout) -> bool {
         layout.iter().all(|(name, length, meaning)| self.field(name, *length, *meaning))

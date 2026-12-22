@@ -45,6 +45,12 @@ usbpeek show 1-1.3
 
 You can name the device by its place in the tree (`1-1.3`), its vendor and product id (`1209:0002`), its serial number, or a part of its name. Add `--raw` to see the bytes next to their meaning.
 
+## Browse the live tree
+
+Run `usbpeek tui` to see the tree on the left and the selected device on the right. The tree follows what you plug in and unplug. A new device is marked for ten seconds, and an unplugged one stays struck through for a minute.
+
+The bottom line lists the keys. Press `/` to filter the tree, and `q` to quit.
+
 ## Watch devices come and go
 
 The command `usbpeek watch` prints a line each time a device is plugged in (`+`), unplugged (`-`), or changed (`~`). A change is, for example, a new driver or a new device file. Press Ctrl-C to stop.

@@ -111,3 +111,14 @@ fn redacting_takes_out_what_names_one_unit() {
     let container = &detail(disk).bos[0].children[2];
     assert_eq!(container.fields[4].text.as_deref(), Some("00000000-0000-0000-0000-000000000000"));
 }
+
+#[test]
+fn a_hid_report_descriptor_is_read_and_decoded() {
+    let sysfs = Sysfs::desk();
+    sysfs.write("1-1.1:1.0/0003:1209:0001.0001/report_descriptor", &[0x05, 1, 0x09, 6, 0xa1, 1, 0xc0]);
+    let snapshot = Reader::new(sysfs.root(), UsbIds::parse(USB_IDS)).snapshot().expect("a tree");
+    let gadget = usbpeek::find(&snapshot, "1-1.1")[0];
+    let reports = detail(gadget).reports;
+    assert_eq!(reports.len(), 1);
+    assert_eq!((reports[0].interface, reports[0].items[1].fields[1].text.as_deref()), (0, Some("Keyboard")));
+}

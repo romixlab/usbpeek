@@ -23,6 +23,7 @@ clap = { version = "4", default-features = false, features = [
 clap_complete = { version = "4", default-features = false, features = ["unstable-dynamic"] }
 # the local time of a change, with its offset
 jiff = { version = "0.2", default-features = false, features = ["std", "tz-system"] }
+ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 # the kernel's uevent socket: safe calls, no libc crate
 rustix = { version = "1", default-features = false, features = ["std", "event", "net"] }
 serde = { version = "1", default-features = false, features = ["std", "derive"] }

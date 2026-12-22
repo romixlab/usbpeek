@@ -30,7 +30,7 @@ pub use uevents::Uevents;
 pub use usbpeek_types as types;
 pub use watch::{Wakeup, Wakeups, Watch};
 
-use types::{Detail, Device, SCHEMA, Snapshot};
+use types::{Detail, Device, Interface, Report, SCHEMA, Snapshot};
 
 /// The version of this crate, as snapshots carry it.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -47,8 +47,13 @@ pub fn detail(device: &Device) -> Detail {
         version: VERSION.to_owned(),
         descriptors,
         bos: usbpeek_decode::bos(&device.raw.bos.0),
+        reports: device.interfaces.iter().filter(|i| !i.report_descriptor.is_empty()).map(report).collect(),
         device: device.clone(),
     }
+}
+
+fn report(interface: &Interface) -> Report {
+    Report { interface: interface.number, items: usbpeek_decode::report(&interface.report_descriptor.0) }
 }
 
 /// Takes out what tells one unit from another: serial numbers, container ids and network names made of a MAC address.

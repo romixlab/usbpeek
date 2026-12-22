@@ -38,6 +38,7 @@ usbpeek shows the USB tree of a Linux PC and decodes the descriptors of its devi
 - **The JSON is a contract.** Adding a field is free. Renaming, removing or changing the meaning of one raises `SCHEMA`.
 - New state that tells one unit from another goes into `redact`.
 - Pure Rust, no `-sys` crates. Dependencies come with `default-features = false`.
+- What the live view shows and does is in `tui/state.rs`, without drawing. Its tests run on a terminal made of text.
 - Library crates return typed errors and never print.
 
 ## Tests

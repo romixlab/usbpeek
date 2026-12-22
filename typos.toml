@@ -1,0 +1,2 @@
+[default.extend-words]
+ba = "ba" # the prefix of byte arrays in the USB specifications, as in baSourceID

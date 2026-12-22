@@ -26,12 +26,12 @@ pub(crate) const BOS: &[u8] = &[
     3, 6, 0x4a, 1, 7, 0,
 ];
 
-fn text<'a>(block: &'a Block, field: &str) -> Option<&'a str> {
+pub(crate) fn text<'a>(block: &'a Block, field: &str) -> Option<&'a str> {
     let found = block.fields.iter().find(|f| f.name == field);
     found.unwrap_or_else(|| panic!("no {field} in {block:?}")).text.as_deref()
 }
 
-fn names(blocks: &[Block]) -> Vec<&str> {
+pub(crate) fn names(blocks: &[Block]) -> Vec<&str> {
     blocks.iter().map(|b| b.name.as_str()).collect()
 }
 
@@ -54,7 +54,7 @@ fn a_serial_port_is_nested_and_named() {
     let control = &configuration.children[1];
     assert_eq!(text(control, "bInterfaceProtocol"), Some("Serial port (CDC ACM)"));
     assert_eq!(text(control, "iInterface"), Some("string 4"));
-    assert_eq!(names(&control.children), ["Class-specific interface", "Endpoint"]);
+    assert_eq!(names(&control.children), ["CDC header", "Endpoint"]);
     assert_eq!(text(&control.children[1], "bEndpointAddress"), Some("2 IN"));
     assert_eq!(text(&control.children[1], "bmAttributes"), Some("interrupt"));
     assert_eq!(text(&control.children[1], "bInterval"), Some("32 ms"));
