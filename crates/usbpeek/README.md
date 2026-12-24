@@ -9,4 +9,4 @@ for device in snapshot.devices() {
 }
 ```
 
-The command `usbpeek` is in the crate `usbpeek_cli`.
+The command `usbpeek` is in the crate `usbpeek_cli` of [the same repository](https://github.com/romixlab/usbpeek).

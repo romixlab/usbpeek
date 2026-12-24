@@ -5,6 +5,7 @@ use usbpeek_types::{Change, Snapshot};
 
 /// Why a wait ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Wakeup {
     /// Something may have changed.
     Look,

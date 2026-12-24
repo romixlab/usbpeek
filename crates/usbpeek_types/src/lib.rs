@@ -2,6 +2,9 @@
 //!
 //! A [`Snapshot`] is the whole tree at one moment. A [`Detail`] is one device with its descriptors decoded.
 //! Readers ignore fields they do not know; [`SCHEMA`] changes only when a field changes its meaning or goes away.
+//!
+//! In Rust a new field breaks code that builds one of these types by hand, so it comes with a new minor version
+//! while the version is 0.x.
 
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -174,6 +177,7 @@ pub struct Report {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Message {
     /// The first line: the tree when the watch began.
     Snapshot(Snapshot),
@@ -448,6 +452,7 @@ impl Device {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Kind {
     /// The hub inside a host controller.
     RootHub,
@@ -589,6 +594,7 @@ impl fmt::Display for Milliamps {
 /// The signalling speed of a device, slowest first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub enum Speed {
     /// Low speed.
     #[serde(rename = "1.5M")]

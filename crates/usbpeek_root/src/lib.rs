@@ -10,6 +10,7 @@ mod xhci;
 
 pub use traffic::{Counts, Traffic};
 pub use usbmon::{Event, Monitor, Phase, Transfers, is_root, load_usbmon, status_text};
+pub use usbpeek_types as types;
 pub use xhci::controller_state;
 
 use std::path::PathBuf;
@@ -17,6 +18,7 @@ use std::{fmt, io};
 
 /// Something that only root may read could not be read.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Error {
     /// The kernel module usbmon is not loaded, and loading it takes root.
     NoUsbmon,

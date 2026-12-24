@@ -28,6 +28,7 @@ pub use microsoft::microsoft_os;
 pub use quantity::{rate_text, time_text};
 pub use report::report;
 pub use request::request_text;
+pub use usbpeek_types as types;
 
 use functional::Family;
 use layout::{Layout, Repeat, Shape, capability, descriptor};
@@ -282,3 +283,8 @@ fn check_configuration(block: &mut Block) {
 fn total(block: &Block) -> usize {
     block.length + block.children.iter().map(total).sum::<usize>()
 }
+
+/// The example in the README compiles.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;

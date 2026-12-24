@@ -115,10 +115,8 @@ impl Meter {
         let reader = reader(global);
         let monitor = load_usbmon().and_then(|()| Monitor::open(0));
         let note = monitor.as_ref().err().map(|e| match e {
-            usbpeek_root::Error::NoUsbmon | usbpeek_root::Error::Read { .. } => {
-                as_root(global, WITH_ROOT).unwrap_or_else(|| e.to_string())
-            }
             usbpeek_root::Error::Module(cause) => format!("{e}: {cause}"),
+            _ => as_root(global, WITH_ROOT).unwrap_or_else(|| e.to_string()),
         });
         let traffic = monitor.ok().map(usbpeek_root::Traffic::count);
         let last = reader.snapshot()?;

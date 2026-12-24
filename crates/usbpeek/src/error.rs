@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 /// The tree could not be read at all. A device that goes away meanwhile is no error: it is left out.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Error {
     /// The folder of USB devices could not be listed.
     Devices {

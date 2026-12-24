@@ -9,6 +9,8 @@ repository.workspace = true
 readme = "README.md"
 keywords = ["usb", "sysfs", "linux", "hotplug", "device"]
 categories = ["hardware-support", "os::linux-apis"]
+# they need the made-up sysfs, which is not published
+exclude = ["tests"]
 
 [dependencies]
 nusb.workspace = true
