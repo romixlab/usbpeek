@@ -10,11 +10,14 @@ use nusb::transfer::{ControlIn, ControlType, Recipient, TransferError};
 use std::collections::BTreeSet;
 use std::fs::OpenOptions;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use usbpeek_types::{Asked, Block, Detail, Device, Kind, PortStatus, Speed, Text};
 
 /// A device answers within this time, or not at all.
 const TIMEOUT: Duration = Duration::from_millis(500);
+
+/// All answers of a device together may take this long.
+const TOTAL_MAX: Duration = Duration::from_secs(10);
 
 /// A device that is silent this often is left alone.
 const SILENT_MAX: u32 = 3;
@@ -45,6 +48,7 @@ pub struct Request {
 
 /// Who defines a request, and what it is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RequestKind {
     /// The USB standard, for the device.
     Standard,
@@ -68,6 +72,7 @@ pub trait Answers {
 
 /// Why there was no answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum NoAnswer {
     /// It took too long, or the transfer failed.
     Silent,
@@ -113,8 +118,14 @@ impl Answers for Usbfs {
 }
 
 /// Asks the device of `detail` and puts what it says into `detail`. With `redact` the serial number stays out.
+///
+/// After 10 seconds nothing more is asked, and `problem` says so.
 pub fn ask(detail: &mut Detail, answers: &mut impl Answers, redact: bool) {
-    let mut asking = Asking { answers, silent: 0, asked: Asked::default() };
+    ask_until(detail, answers, redact, Instant::now() + TOTAL_MAX);
+}
+
+fn ask_until(detail: &mut Detail, answers: &mut impl Answers, redact: bool, end: Instant) {
+    let mut asking = Asking { answers, silent: 0, end, is_late: false, asked: Asked::default() };
     asking.strings(detail);
     asking.status();
     asking.other_speed(&detail.device);
@@ -124,6 +135,8 @@ pub fn ask(detail: &mut Detail, answers: &mut impl Answers, redact: bool) {
     }
     if asking.silent >= SILENT_MAX {
         asking.asked.problem = Some("the device stopped answering".to_owned());
+    } else if asking.is_late {
+        asking.asked.problem = Some("the device answers too slowly: not everything was asked".to_owned());
     }
     let mut asked = asking.asked;
     if redact {
@@ -137,12 +150,16 @@ pub fn ask(detail: &mut Detail, answers: &mut impl Answers, redact: bool) {
 struct Asking<'a, A> {
     answers: &'a mut A,
     silent: u32,
+    /// Nothing is asked after this.
+    end: Instant,
+    is_late: bool,
     asked: Asked,
 }
 
 impl<A: Answers> Asking<'_, A> {
     fn read(&mut self, kind: RequestKind, request: u8, value: u16, index: u16, length: u16) -> Option<Vec<u8>> {
-        if self.silent >= SILENT_MAX {
+        self.is_late |= Instant::now() >= self.end;
+        if self.is_late || self.silent >= SILENT_MAX {
             return None;
         }
         match self.answers.read(Request { kind, request, value, index, length }) {
@@ -206,24 +223,27 @@ impl<A: Answers> Asking<'_, A> {
         self.asked.descriptors.extend(usbpeek_decode::descriptors(&bytes, Some(other)));
     }
 
-    /// The two vendor requests, for a device that announces them.
+    /// The two vendor requests, for a device that announces them. Only the first announcement of each counts.
     fn announced(&mut self, detail: &Detail) {
         const URL: u16 = 2;
         const DESCRIPTOR_SET: u16 = 7;
         let mut capabilities = Vec::new();
         each_block(&detail.bos, &mut |block| capabilities.push(block.clone()));
         let number = |block: &Block, name: &str| block.fields.iter().find(|f| f.name == name).and_then(|f| f.value);
-        for block in &capabilities {
-            let code = |name| number(block, name).and_then(|n| u8::try_from(n).ok());
-            let word = |name| number(block, name).and_then(|n| u16::try_from(n).ok()).filter(|n| *n > 0);
-            if let (Some(code), Some(page)) = (code("bVendorCode"), word("iLandingPage")) {
-                let url = self.read(RequestKind::Vendor, code, page, URL, 255);
-                self.asked.web_usb_url = url.and_then(|b| usbpeek_decode::web_usb_url(&b));
-            }
-            if let (Some(code), Some(length)) = (code("bMS_VendorCode"), word("wMSOSDescriptorSetTotalLength")) {
-                let set = self.read(RequestKind::Vendor, code, 0, DESCRIPTOR_SET, length.min(ANSWER_MAX));
-                self.asked.microsoft_os.extend(usbpeek_decode::microsoft_os(&set.unwrap_or_default()));
-            }
+        let first = |code: &str, other: &str| {
+            capabilities.iter().find_map(|block| {
+                let code = u8::try_from(number(block, code)?).ok()?;
+                let other = u16::try_from(number(block, other)?).ok()?;
+                (other > 0).then_some((code, other))
+            })
+        };
+        if let Some((code, page)) = first("bVendorCode", "iLandingPage") {
+            let url = self.read(RequestKind::Vendor, code, page, URL, 255);
+            self.asked.web_usb_url = url.and_then(|b| usbpeek_decode::web_usb_url(&b));
+        }
+        if let Some((code, length)) = first("bMS_VendorCode", "wMSOSDescriptorSetTotalLength") {
+            let set = self.read(RequestKind::Vendor, code, 0, DESCRIPTOR_SET, length.min(ANSWER_MAX));
+            self.asked.microsoft_os.extend(usbpeek_decode::microsoft_os(&set.unwrap_or_default()));
         }
     }
 
@@ -281,5 +301,26 @@ fn redact_strings(strings: &mut [Text], descriptors: &[Block]) {
         if own.contains(&string.index) || secrets.iter().any(|s| !s.is_empty() && string.text.contains(s)) {
             REDACTED.clone_into(&mut string.text);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Never;
+
+    impl Answers for Never {
+        fn read(&mut self, request: Request) -> Result<Option<Vec<u8>>, NoAnswer> {
+            panic!("asked after the end: {request:?}")
+        }
+    }
+
+    #[test]
+    fn nothing_is_asked_after_the_end() {
+        let end = Instant::now();
+        let mut asking = Asking { answers: &mut Never, silent: 0, end, is_late: false, asked: Asked::default() };
+        asking.status();
+        assert!(asking.is_late);
     }
 }

@@ -119,6 +119,19 @@ fn a_hub_says_how_its_ports_are() {
 }
 
 #[test]
+fn a_device_that_announces_itself_often_is_asked_once() {
+    let web_usb = [
+        24, 16, 5, 0, 0x38, 0xb6, 0x08, 0x34, 0xa9, 0x09, 0xa0, 0x47, 0x8b, 0xfd, 0xa0, 0x76, 0x88, 0x15, 0xb6, 0x65,
+        0, 1, 0x21, 1,
+    ];
+    let mut device = find(&read(&Sysfs::desk()), "1-1.3")[0].clone();
+    device.raw.bos = Hex([&[5, 15, 221, 0, 9][..], &web_usb.repeat(9)].concat());
+    let mut table = Table::default();
+    ask(&mut detail(&device), &mut table, false);
+    assert_eq!(table.asked.iter().filter(|r| r.kind == RequestKind::Vendor).count(), 1);
+}
+
+#[test]
 fn vendor_requests_go_only_to_a_device_that_announces_them() {
     let mut plain = device("1-1.3");
     let mut table = Table::default();
