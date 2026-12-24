@@ -248,3 +248,10 @@ fn a_super_speed_port_says_its_link_state() {
     assert_eq!(state, ["connected", "enabled", "powered", "link U3 (suspended)"]);
     assert_eq!(changed, ["connection", "link state"]);
 }
+
+#[test]
+fn an_interface_of_a_hub_says_nothing_about_its_speed() {
+    // protocol 0 is at every speed in an interface descriptor
+    assert_eq!(usbpeek_decode::class_name(9, Some(0), Some(0)), "Hub");
+    assert_eq!(usbpeek_decode::class_name(9, Some(0), Some(1)), "Hub, single transaction translator");
+}

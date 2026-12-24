@@ -41,7 +41,6 @@ const EXACT: &[(u8, u8, Option<u8>, &str)] = &[
     (0x03, 1, Some(2), "Mouse (boot protocol)"),
     (0x08, 6, Some(0x50), "Mass storage (SCSI, bulk-only)"),
     (0x08, 6, Some(0x62), "Mass storage (SCSI, UAS)"),
-    (0x09, 0, Some(0), "Hub, full speed"),
     (0x09, 0, Some(1), "Hub, single transaction translator"),
     (0x09, 0, Some(2), "Hub, one transaction translator per port"),
     (0x09, 0, Some(3), "Hub, SuperSpeed"),
