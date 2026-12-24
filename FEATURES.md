@@ -47,4 +47,4 @@ Status: ✅ done, 🚧 partly done, 🐛 has a known bug, 📋 planned, 💡 ide
 
 ## DIST: getting it
 
-- 🚧 **DIST-1 crates-io**: the five crates on crates.io, so that `cargo install usbpeek_cli` works. The packages are ready; the first upload is open.
+- ✅ **DIST-1 crates-io**: the five crates on crates.io, so that `cargo install usbpeek_cli` works.
