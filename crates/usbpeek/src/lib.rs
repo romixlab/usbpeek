@@ -68,20 +68,36 @@ fn report(interface: &Interface) -> Report {
 }
 
 /// Takes out what tells one unit from another: serial numbers, container ids and network names made of a MAC address.
+///
+/// A name that holds the serial number keeps the rest of its text.
 pub fn redact(snapshot: &mut Snapshot) {
     snapshot.for_each_mut(&mut redact_device);
 }
 
 /// [`redact`] for one device; the ones on its ports stay as they are.
 pub fn redact_device(device: &mut Device) {
-    if let Some(serial) = &mut device.serial {
-        REDACTED.clone_into(serial);
+    if let Some(serial) = device.serial.replace(REDACTED.to_owned()).filter(|s| s != REDACTED) {
+        let names = [&mut device.manufacturer, &mut device.product].into_iter().flatten();
+        let interfaces = device.interfaces.iter_mut();
+        let below = interfaces.flat_map(|i| i.name.iter_mut().chain(i.nodes.iter_mut().map(|n| &mut n.name)));
+        for name in names.chain([&mut device.name]).chain(below) {
+            *name = name.replace(&serial, REDACTED);
+        }
     }
     for range in usbpeek_decode::container_ids(&device.raw.bos.0) {
         device.raw.bos.0[range].fill(0);
     }
     let nodes = device.interfaces.iter_mut().flat_map(|i| &mut i.nodes);
-    for node in nodes.filter(|n| n.subsystem == "net" && n.name.starts_with("enx")) {
-        node.name = format!("enx-{REDACTED}");
+    for node in nodes.filter(|n| n.subsystem == "net") {
+        if let Some(prefix) = before_hardware_address(&node.name) {
+            node.name = format!("{prefix}-{REDACTED}");
+        }
     }
+}
+
+/// `wlx` of `wlx001122334455`: systemd names a network interface so, by its type and its hardware address.
+fn before_hardware_address(name: &str) -> Option<&str> {
+    let (prefix, address) = name.split_at_checked(3)?;
+    let is_address = address.len() >= 12 && address.bytes().all(|b| b.is_ascii_hexdigit());
+    (prefix.ends_with('x') && is_address).then_some(prefix)
 }

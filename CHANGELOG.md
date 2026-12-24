@@ -22,7 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 - Every field with a unit says it: intervals in ms or us with the data rate, sizes, latencies, currents (DEC-4).
 - HID, CDC, audio, MIDI, video and firmware update descriptors decoded, and HID report descriptors (DEC-2).
 - `--json` for the tree and for one device; `--from FILE` reads a saved tree (JSON-1).
-- `--redact` takes out serial numbers, container ids and network hardware addresses (JSON-2).
+- `--redact` takes out serial numbers, also inside names, container ids and network hardware addresses (JSON-2).
 - `usbpeek tui`, or `usbpeek tree`: the live tree beside everything about the selected device (LIVE-3).
 - Small bars in `tui` and `top` show how busy each device was in the last minute (LIVE-4).
 - Colors for speeds, device files and activity (LIVE-4).

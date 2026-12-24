@@ -101,9 +101,20 @@ fn the_detail_decodes_what_the_device_sent() {
 #[test]
 fn redacting_takes_out_what_names_one_unit() {
     let sysfs = Sysfs::desk();
-    sysfs.node("1-1.1:1.0/net/enx001122334455", "net", "INTERFACE=enx001122334455");
+    for name in ["enx001122334455", "wlx001122334455", "wwx001122334455", "wlxtra0"] {
+        sysfs.node(&format!("1-1.1:1.0/net/{name}"), "net", &format!("INTERFACE={name}"));
+    }
+    sysfs.write("1-1.3/product", b"Example Disk SN-0002\n");
+    sysfs.write("1-1.3/manufacturer", b"Example SN-0002\n");
+    sysfs.write("1-1.3:1.0/interface", b"SN-0002 storage\n");
     let mut snapshot = read(&sysfs);
     redact(&mut snapshot);
+    let once = snapshot.clone();
+    redact(&mut snapshot);
+    assert_eq!(snapshot, once, "a second time changes nothing");
+    let names: Vec<_> = snapshot.devices()[2].interfaces[0].nodes.iter().map(|n| n.name.as_str()).collect();
+    assert_eq!(names, ["enx-redacted", "wlx-redacted", "wlxtra0", "wwx-redacted", "/dev/ttyACM0"]);
+    assert_eq!(snapshot.devices()[3].name, "Example Disk redacted");
     let text = format!("{snapshot:?}");
     assert!(!text.contains("SN-0") && !text.contains("001122334455"), "{text}");
     let disk = snapshot.devices()[3];
