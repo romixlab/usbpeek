@@ -92,6 +92,24 @@ fn a_transfer_that_began_before_the_trace_has_no_duration() {
 }
 
 #[test]
+fn an_isochronous_transfer_has_only_its_data() {
+    let mut kept = vec![0xee; 2 * 16];
+    kept.extend([1, 2, 3]);
+    // the number of packets stands where the second half of a setup packet would
+    let packets = |n: i32| {
+        let mut event = Event { kind: 0, length: 3, setup: Some([0; 8]), data: &kept, ..BULK_IN }.bytes();
+        event[14] = b'-';
+        event[44..48].copy_from_slice(&n.to_ne_bytes());
+        event
+    };
+    let mut monitor = monitor(vec![packets(2), packets(1000), packets(-1)]);
+    let mut data = || monitor.next_event().expect("made-up events").expect("an event").data;
+    assert_eq!(data(), [1, 2, 3]);
+    assert!(data().is_empty(), "more packets than there is data");
+    assert_eq!(data(), kept);
+}
+
+#[test]
 fn broken_events_are_skipped() {
     let good = Event { length: 9, ..BULK_IN }.bytes();
     let unknown = Event { phase: b'?', ..BULK_IN }.bytes();

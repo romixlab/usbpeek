@@ -4,10 +4,14 @@ use crate::Error;
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{self, Read};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 use usbpeek_types::{Hex, Milliseconds, Transfer};
+
+/// There as long as the module is loaded.
+const ALL_BUSES: &str = "/dev/usbmon0";
 
 /// The header of an event as `read` gives it.
 const HEADER: usize = 48;
@@ -15,8 +19,17 @@ const HEADER: usize = 48;
 /// More than usbmon keeps of one transfer: a read gives an event as a whole.
 const EVENT_MAX: usize = 1024 * 1024;
 
+/// Before the data of an isochronous transfer: how each of its packets went.
+const PACKET: usize = 16;
+
+/// The most packets that usbmon describes.
+const PACKETS_MAX: i32 = 128;
+
 /// Transfers that began and did not end yet. A device has a few dozen at most.
 const PENDING_MAX: usize = 65_536;
+
+/// The `kind` of an isochronous transfer.
+const ISOCHRONOUS: u8 = 0;
 
 /// Where in its life a transfer is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,8 +70,8 @@ pub struct Event {
 }
 
 impl Event {
-    /// Reads a header; none when its type is unknown. The data comes after it.
-    fn parse(header: &[u8; HEADER]) -> Option<(Self, usize)> {
+    /// Reads a header; none when its type is unknown. The range is where the data lies after it.
+    fn parse(header: &[u8; HEADER]) -> Option<(Self, Range<usize>)> {
         let word = |at: usize| u32::from_ne_bytes([header[at], header[at + 1], header[at + 2], header[at + 3]]);
         let long = |at: usize| {
             let (low, high) = (u64::from(word(at)), u64::from(word(at + 4)));
@@ -84,7 +97,8 @@ impl Event {
             setup,
             data: Vec::new(),
         };
-        Some((event, word(36) as usize))
+        let packets = if event.kind == ISOCHRONOUS { word(44).cast_signed().clamp(0, PACKETS_MAX) as usize } else { 0 };
+        Some((event, packets * PACKET..word(36) as usize))
     }
 }
 
@@ -101,12 +115,12 @@ impl Monitor<File> {
     ///
     /// # Errors
     ///
-    /// When the module usbmon is not loaded, or the reader is not root.
+    /// When the module usbmon is not loaded, there is no such bus, or the reader is not root.
     pub fn open(bus: u16) -> Result<Self, Error> {
         let path = PathBuf::from(format!("/dev/usbmon{bus}"));
         match File::open(&path) {
             Ok(file) => Ok(Self::new(file, path)),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Err(Error::NoUsbmon),
+            Err(e) if e.kind() == io::ErrorKind::NotFound && !Path::new(ALL_BUSES).exists() => Err(Error::NoUsbmon),
             Err(source) => Err(Error::Read { path, source }),
         }
     }
@@ -133,7 +147,8 @@ impl<R: Read> Monitor<R> {
             };
             let Some((header, data)) = self.buffer[..length].split_first_chunk() else { continue };
             if let Some((mut event, kept)) = Event::parse(header) {
-                event.data = data[..kept.min(data.len())].to_vec();
+                let end = kept.end.min(data.len());
+                event.data = data.get(kept.start..end).unwrap_or_default().to_vec();
                 return Ok(Some(event));
             }
         }
@@ -203,7 +218,7 @@ pub fn is_root() -> bool {
 ///
 /// When it is missing and the caller is not root, or `modprobe` fails.
 pub fn load_usbmon() -> Result<(), Error> {
-    if Path::new("/dev/usbmon0").exists() {
+    if Path::new(ALL_BUSES).exists() {
         return Ok(());
     }
     if !is_root() {
