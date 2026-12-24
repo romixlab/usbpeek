@@ -1239,13 +1239,15 @@ checksum = "06abde3611657adf66d383f00b093d7faecc7fa57071cce2578660c9f1010821"
 
 [[package]]
 name = "vc_build"
-version = "0.3.1"
-source = "git+https://github.com/vhrdtech/vhrd_cli#120ddfd46a02f070c00e0ae51b040ca62d07633e"
+version = "0.3.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7d1fac4c716e7e360551541c6f19096a52d119208fea14cbce98364a04b653ad"
 
 [[package]]
 name = "vc_complete"
-version = "0.3.1"
-source = "git+https://github.com/vhrdtech/vhrd_cli#120ddfd46a02f070c00e0ae51b040ca62d07633e"
+version = "0.3.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3de427b2c793bf64c80c814d4295096c85efc80e4a390188e62f564ad2bf013f"
 dependencies = [
  "clap",
  "clap_complete",
@@ -1253,8 +1255,9 @@ dependencies = [
 
 [[package]]
 name = "vc_ui"
-version = "0.3.1"
-source = "git+https://github.com/vhrdtech/vhrd_cli#120ddfd46a02f070c00e0ae51b040ca62d07633e"
+version = "0.3.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "01a9155e8618f3eae1570923aee65461dcf1e3d220f7133c75b9c9b3e6503794"
 dependencies = [
  "anstyle",
  "clap",

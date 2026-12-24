@@ -2,6 +2,15 @@
 
 [![CI](https://github.com/romixlab/usbpeek/actions/workflows/ci.yml/badge.svg)](https://github.com/romixlab/usbpeek/actions/workflows/ci.yml)
 [![spirit level](.github/spl-badge.svg)](https://spl.vhrd.tech/tiers/small-workspace/)
+[![crates.io](https://img.shields.io/crates/v/usbpeek)](https://crates.io/crates/usbpeek)
+[![crates.io](https://img.shields.io/crates/v/usbpeek_cli)](https://crates.io/crates/usbpeek_cli)
+[![crates.io](https://img.shields.io/crates/v/usbpeek_decode)](https://crates.io/crates/usbpeek_decode)
+[![crates.io](https://img.shields.io/crates/v/usbpeek_root)](https://crates.io/crates/usbpeek_root)
+[![crates.io](https://img.shields.io/crates/v/usbpeek_types)](https://crates.io/crates/usbpeek_types)
+[![docs.rs](https://img.shields.io/docsrs/usbpeek)](https://docs.rs/usbpeek)
+[![docs.rs](https://img.shields.io/docsrs/usbpeek_decode)](https://docs.rs/usbpeek_decode)
+[![docs.rs](https://img.shields.io/docsrs/usbpeek_root)](https://docs.rs/usbpeek_root)
+[![docs.rs](https://img.shields.io/docsrs/usbpeek_types)](https://docs.rs/usbpeek_types)
 
 The `usbpeek` command shows what is connected to the USB ports of a Linux PC. It prints the tree of hubs and devices, and explains every descriptor of a device. A descriptor is a block of bytes in which a device tells the PC what it is and what it can do.
 
@@ -24,7 +33,7 @@ You do not need root for this. The command reads what the kernel already knows f
 You need a Linux PC and a [Rust toolchain](https://rustup.rs).
 
 ```sh
-cargo install --locked --git https://github.com/romixlab/usbpeek usbpeek_cli
+cargo install --locked usbpeek_cli
 ```
 
 The names of vendors and products come from the file `usb.ids`, which most distributions ship in the package `hwdata`.
