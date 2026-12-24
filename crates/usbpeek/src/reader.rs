@@ -66,7 +66,9 @@ impl Reader {
         let byte = |name: &str| u8::try_from(hex(name)?).ok();
         let id = UsbId { vendor: hex("idVendor")?, product: hex("idProduct")? };
         let class = class(byte("bDeviceClass")?, byte("bDeviceSubClass")?, byte("bDeviceProtocol")?);
-        let (bus, address) = (text("busnum")?.parse().ok()?, text("devnum")?.parse().ok()?);
+        let bus = text("busnum")?.parse().ok()?;
+        let address = || text("devnum")?.parse().ok();
+        let began_as = address()?;
 
         // the kernel names the interfaces of root hub usb1 after bus 1, port 0
         let stem = path.strip_prefix("usb").map_or_else(|| path.to_owned(), |bus| format!("{bus}-0"));
@@ -79,11 +81,11 @@ impl Reader {
         let fastest = usbpeek_decode::fastest(&raw.bos.0).filter(|_| kind == Kind::Device);
         let product = text("product");
         let product_name = self.ids.product(id).map(str::to_owned);
-        Some(Device {
+        let device = Device {
             path: path.to_owned(),
             kind,
             bus,
-            address,
+            address: began_as,
             id,
             name: product.clone().or_else(|| product_name.clone()).unwrap_or_else(|| class.name.clone()),
             manufacturer: text("manufacturer"),
@@ -101,11 +103,13 @@ impl Reader {
             removable: removable(text("removable").as_deref()),
             power_state: text("power/runtime_status"),
             urbs: text("urbnum").and_then(|t| t.parse().ok()),
-            node: format!("/dev/bus/usb/{bus:03}/{address:03}"),
+            node: format!("/dev/bus/usb/{bus:03}/{began_as:03}"),
             interfaces: interfaces.iter().filter_map(|name| interface(&self.devices.join(name))).collect(),
             ports: self.ports(path, interfaces, found),
             raw,
-        })
+        };
+        // gone or replaced meanwhile: what was read is not one device
+        (address() == Some(began_as)).then_some(device)
     }
 
     /// The ports the hub driver lists, and any other that has a device.

@@ -71,6 +71,24 @@ fn a_half_removed_device_is_left_out() {
 }
 
 #[test]
+fn a_device_replaced_while_it_is_read_is_left_out() {
+    let sysfs = Sysfs::desk();
+    let folder = sysfs.root().join("bus/usb/devices/1-1.3");
+    let slow = folder.join("urbnum");
+    std::fs::remove_file(&slow).expect("an attribute");
+    assert!(std::process::Command::new("mkfifo").arg(&slow).status().expect("mkfifo runs").success());
+    // the reader waits at this attribute until the test has put another device in the same place
+    let replace = std::thread::spawn(move || {
+        let attribute = std::fs::OpenOptions::new().write(true).open(slow).expect("the reader is there");
+        std::fs::write(folder.join("devnum"), "12\n").expect("a file");
+        drop(attribute);
+    });
+    let snapshot = read(&sysfs);
+    replace.join().expect("the device was replaced");
+    assert_eq!(paths(&snapshot), ["usb1", "1-1", "1-1.1"]);
+}
+
+#[test]
 fn a_port_the_kernel_does_not_list_still_shows_its_device() {
     let sysfs = Sysfs::desk();
     sysfs.device("1-2", "ff", usbpeek_testkit::DISK, &[("speed", "480"), ("devnum", "9")]);
