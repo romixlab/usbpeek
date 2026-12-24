@@ -102,6 +102,7 @@ fn on_screen(
 /// The tree and the moment it was read.
 struct Meter {
     reader: Reader,
+    redact: bool,
     last: Snapshot,
     at: Instant,
     /// The bytes on the bus, when we may count them.
@@ -119,13 +120,13 @@ impl Meter {
             _ => as_root(global, WITH_ROOT).unwrap_or_else(|| e.to_string()),
         });
         let traffic = monitor.ok().map(usbpeek_root::Traffic::count);
-        let last = reader.snapshot()?;
-        Ok(Self { reader, last, at: Instant::now(), traffic, note })
+        let last = snapshot(&reader, global.redact)?;
+        Ok(Self { reader, redact: global.redact, last, at: Instant::now(), traffic, note })
     }
 
     /// What happened since the last reading.
     fn read(&mut self) -> Result<Activity, Box<dyn Error>> {
-        let now = self.reader.snapshot()?;
+        let now = snapshot(&self.reader, self.redact)?;
         let at = Instant::now();
         let passed = at.duration_since(self.at).as_millis();
         let mut activity = Activity {
@@ -139,6 +140,14 @@ impl Meter {
         (self.last, self.at) = (now, at);
         Ok(activity)
     }
+}
+
+fn snapshot(reader: &Reader, redact: bool) -> Result<Snapshot, usbpeek::Error> {
+    let mut snapshot = reader.snapshot()?;
+    if redact {
+        usbpeek::redact(&mut snapshot);
+    }
+    Ok(snapshot)
 }
 
 /// A device without a single transfer gets zeros.

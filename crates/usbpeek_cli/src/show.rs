@@ -78,7 +78,7 @@ impl Page<'_> {
             Some(driver) => escape(driver).into_owned(),
             None => self.paint.dim("no driver"),
         };
-        self.line(1, &format!("{} {}{name}  {driver}", interface.number, interface.class.name));
+        self.line(1, &format!("{} {}{name}  {driver}", interface.number, escape(&interface.class.name)));
         for node in &interface.nodes {
             let subsystem = self.paint.dim(&escape(&node.subsystem));
             self.line(3, &format!("{}  {subsystem}", escape(&node.name)));

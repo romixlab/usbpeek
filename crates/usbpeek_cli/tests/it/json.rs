@@ -56,6 +56,27 @@ fn redacted_output_names_no_unit() {
 }
 
 #[test]
+fn redacted_loads_name_no_unit() {
+    let sysfs = Sysfs::desk();
+    sysfs.write("1-1.3/product", b"Example Disk SN-0002\n");
+    let root = sysfs.root().to_str().unwrap();
+    let ran = usbpeek(&["top", "--count", "1", "--json", "--redact", "--sysfs", root], None);
+    assert!(ran.out.contains("Example Disk redacted") && !ran.out.contains("SN-0"), "{}", ran.out);
+}
+
+#[test]
+fn a_saved_tree_cannot_send_control_characters() {
+    let sysfs = Sysfs::desk();
+    let live = desk(&["--json"]).out;
+    let hostile = live.replace("\"Mass storage\"", "\"\\u001b]0;title\\u0007\"");
+    assert_ne!(hostile, live);
+    let file = sysfs.scratch("hostile.json");
+    std::fs::write(&file, hostile).unwrap();
+    let ran = usbpeek(&["show", "1-1.3", "--from", file.to_str().unwrap()], None);
+    assert!(ran.out.contains("title") && !ran.out.contains('\u{1b}'), "{}", ran.out);
+}
+
+#[test]
 fn a_file_that_is_no_snapshot() {
     let sysfs = Sysfs::empty();
     let file = sysfs.scratch("other.json");
