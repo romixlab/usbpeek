@@ -44,3 +44,7 @@ Status: ✅ done, 🚧 partly done, 🐛 has a known bug, 📋 planned, 💡 ide
 
 - ✅ **CLI-1 completion**: bash, zsh and fish, with the connected devices.
 - ✅ **CLI-2 diff**: the differences between two devices or two saved trees (`crates/usbpeek/src/diff.rs`).
+
+## DIST: getting it
+
+- 🚧 **DIST-1 crates-io**: the five crates on crates.io, so that `cargo install usbpeek_cli` works. The packages are ready; the first upload is open.

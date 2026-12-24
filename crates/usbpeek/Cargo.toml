@@ -7,8 +7,8 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 readme = "README.md"
-# the first release to crates.io turns this on
-publish = false
+keywords = ["usb", "sysfs", "linux", "hotplug", "device"]
+categories = ["hardware-support", "os::linux-apis"]
 
 [dependencies]
 nusb.workspace = true

@@ -7,8 +7,8 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 readme = "README.md"
-# the first release to crates.io turns this on
-publish = false
+keywords = ["usb", "descriptor", "hid", "parser"]
+categories = ["hardware-support", "parser-implementations"]
 
 [dependencies]
 usbpeek_types.workspace = true

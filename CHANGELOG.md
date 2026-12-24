@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 
 ### Added
 
+- The crates have keywords, categories and license files in their packages, ready for crates.io (DIST-1).
 - `usbpeek` prints the USB tree with ids, speeds, drivers and device files (TREE-1).
 - Marks for a USB 3 device at USB 2 speed and for a port that reported too much current (TREE-2).
 - `usbpeek show DEVICE` prints one device in full; `--raw` adds the bytes (SHOW-1).
