@@ -4,6 +4,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-24
+
 ### Added
 
 - The crates have keywords, categories and license files in their packages, ready for crates.io (DIST-1).
