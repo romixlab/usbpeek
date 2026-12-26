@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), versions fol
 
 ## [Unreleased]
 
+### Fixed
+
+- JSON output is ASCII only, so a program that reads it in pieces never breaks a name (JSON-1).
+
 ## [0.1.0] - 2026-12-24
 
 ### Added

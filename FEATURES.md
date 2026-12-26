@@ -24,7 +24,7 @@ Status: ✅ done, 🚧 partly done, 🐛 has a known bug, 📋 planned, 💡 ide
 
 ## JSON: output for programs
 
-- ✅ **JSON-1 json-output**: the tree and one device as JSON, and reading a saved tree (`crates/usbpeek_types`).
+- ✅ **JSON-1 json-output**: the tree and one device as JSON in ASCII, and reading a saved tree (`crates/usbpeek_types`).
 - ✅ **JSON-2 redact**: serial numbers, container ids and network hardware addresses taken out.
 - ✅ **JSON-3 schema-snapshot**: the JSON schema of each version in git, compared by a test (`crates/usbpeek_types/schema`).
 

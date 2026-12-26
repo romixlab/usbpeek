@@ -91,7 +91,7 @@ The command `usbpeek watch` prints a line each time a device is plugged in (`+`)
 
 ## Use the output in a program
 
-Every command takes `--json`:
+Every command takes `--json`, in plain ASCII:
 
 | Command | Output |
 |---|---|
