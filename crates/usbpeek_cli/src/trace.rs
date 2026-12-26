@@ -1,6 +1,7 @@
 //! Every transfer of one device as it ends.
 
 use crate::args::Global;
+use crate::json;
 use crate::source::{pick, read};
 use jiff::{Timestamp, Zoned, tz::TimeZone};
 use std::error::Error;
@@ -43,11 +44,7 @@ fn print(global: &Global, mut transfer: Transfer) -> Result<(), Box<dyn Error>> 
     if global.redact {
         transfer.data = Hex::default();
     }
-    let line = if global.json {
-        serde_json::to_string(&Message::Transfer(transfer))?
-    } else {
-        line(&transfer, Paint::stdout())
-    };
+    let line = if global.json { json::line(&Message::Transfer(transfer))? } else { line(&transfer, Paint::stdout()) };
     let mut out = io::stdout();
     writeln!(out, "{line}")?;
     out.flush()?;

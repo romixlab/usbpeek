@@ -30,6 +30,22 @@ fn a_device_with_its_descriptors() {
 }
 
 #[test]
+fn json_is_ascii_and_keeps_every_name() {
+    let name = "Prøve™ 🔌";
+    let sysfs = Sysfs::desk();
+    sysfs.write("1-1.3/product", format!("{name}\n").as_bytes());
+    let root = sysfs.root().to_str().unwrap();
+    for args in [&["--json"][..], &["show", "1-1.3", "--json"], &["top", "--count", "1", "--json"]] {
+        let ran = usbpeek(&[args, &["--sysfs", root]].concat(), None);
+        assert!(ran.out.is_ascii(), "{args:?}: {}", ran.out);
+        let json: serde_json::Value = serde_json::from_str(&ran.out).unwrap();
+        assert!(json.to_string().contains(name), "{args:?}: {json}");
+    }
+    let text = usbpeek(&["--sysfs", root], None);
+    assert!(text.out.contains(name), "{}", text.out);
+}
+
+#[test]
 fn the_names_that_programs_rely_on() {
     let ran = desk(&["--json"]);
     let json: serde_json::Value = serde_json::from_str(&ran.out).unwrap();

@@ -3,8 +3,8 @@
 use crate::args::{Global, Pace};
 use crate::hint::{self, as_root};
 use crate::history::{BARS, History, PerSecond, per_second};
-use crate::look;
 use crate::source::reader;
+use crate::{json, look};
 use jiff::Zoned;
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
@@ -50,7 +50,7 @@ fn print(
         thread::sleep(every);
         let activity = meter.read()?;
         let text = if json {
-            serde_json::to_string(&Message::Activity(activity))?
+            json::line(&Message::Activity(activity))?
         } else {
             let gap = if round == 0 { "" } else { "\n" };
             let lines: Vec<_> = table(&activity, None, false).iter().map(ToString::to_string).collect();

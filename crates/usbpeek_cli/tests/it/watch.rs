@@ -9,6 +9,7 @@ use usbpeek_testkit::Sysfs;
 #[test]
 fn it_begins_with_the_tree_and_ends_with_its_reader() {
     let sysfs = Sysfs::desk();
+    sysfs.write("1-1.3/product", "Prøve\n".as_bytes());
     let mut child = Command::new(env!("CARGO_BIN_EXE_usbpeek"))
         .args(["watch", "--json", "--redact", "--sysfs"])
         .arg(sysfs.root())
@@ -25,6 +26,8 @@ fn it_begins_with_the_tree_and_ends_with_its_reader() {
     };
     assert_eq!(snapshot.devices().len(), 4);
     assert!(!line.contains("SN-0"), "{line}");
+    assert!(line.is_ascii(), "{line}");
+    assert!(line.contains("Pr\\u00f8ve"), "{line}");
 
     drop(out);
     assert!(child.wait().expect("it ends by itself").success());

@@ -4,6 +4,7 @@ mod args;
 mod diff;
 mod hint;
 mod history;
+mod json;
 mod look;
 mod show;
 mod source;
@@ -38,7 +39,7 @@ fn run(cli: &Cli) -> Result<(), Box<dyn Error>> {
         Some(Command::Top { ref pace }) => top::run(&cli.global, pace),
         Some(Command::Diff { ref a, ref b, ref device }) => {
             let diff = diff::run(a, b.as_deref(), device.as_deref(), &cli.global)?;
-            write(&if cli.global.json { json(&diff)? } else { diff::draw(&diff, Paint::stdout()) })
+            write(&if cli.global.json { json::pretty(&diff)? } else { diff::draw(&diff, Paint::stdout()) })
         }
         Some(Command::Show(ref args)) => show(&cli.global, args),
         None => tree(cli),
@@ -51,7 +52,7 @@ fn tree(cli: &Cli) -> Result<(), Box<dyn Error>> {
     if cli.global.redact {
         usbpeek::redact(&mut snapshot);
     }
-    write(&if cli.global.json { json(&snapshot)? } else { tree::draw(&snapshot, cli.ports, Paint::stdout()) })
+    write(&if cli.global.json { json::pretty(&snapshot)? } else { tree::draw(&snapshot, cli.ports, Paint::stdout()) })
 }
 
 /// One device in full.
@@ -70,7 +71,7 @@ fn show(global: &Global, args: &Show) -> Result<(), Box<dyn Error>> {
         }
         detail.controller = controller_state(&detail.device);
     }
-    write(&if global.json { json(&detail)? } else { show::draw(&detail, args.raw, Paint::stdout()) })?;
+    write(&if global.json { json::pretty(&detail)? } else { show::draw(&detail, args.raw, Paint::stdout()) })?;
     let what = "link state, endpoints and free bandwidth; `trace` shows each transfer";
     Ok(hint::print(global, what, &format!("show {path}"))?)
 }
@@ -93,8 +94,4 @@ fn ask(detail: &mut Detail, redact: bool) {
 
 fn write(text: &str) -> Result<(), Box<dyn Error>> {
     Ok(std::io::stdout().lock().write_all(text.as_bytes())?)
-}
-
-fn json(value: &impl serde::Serialize) -> Result<String, serde_json::Error> {
-    Ok(serde_json::to_string_pretty(value)? + "\n")
 }

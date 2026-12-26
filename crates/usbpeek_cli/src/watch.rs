@@ -2,7 +2,7 @@
 
 use crate::args::Global;
 use crate::source::{reader, title};
-use crate::{show, tree};
+use crate::{json, show, tree};
 use jiff::Zoned;
 use std::error::Error;
 use std::io::{self, Write as _};
@@ -63,7 +63,7 @@ fn redact(changes: &mut [Change]) {
 }
 
 fn print_json(message: &Message) -> Result<(), Box<dyn Error>> {
-    Ok(print(&serde_json::to_string(message)?)?)
+    Ok(print(&json::line(message)?)?)
 }
 
 /// Whole lines, out at once: a program at the other end acts on them.
