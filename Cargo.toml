@@ -5,7 +5,7 @@ exclude = ["fuzz"]
 default-members = ["crates/usbpeek_cli"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT OR Apache-2.0"
@@ -40,11 +40,11 @@ vc_complete = { version = "0.3.6", default-features = false }
 vc_ui = { version = "0.3.6", default-features = false }
 
 # workspace crates
-usbpeek = { path = "crates/usbpeek", version = "0.1.0" }
-usbpeek_decode = { path = "crates/usbpeek_decode", version = "0.1.0" }
-usbpeek_root = { path = "crates/usbpeek_root", version = "0.1.0" }
+usbpeek = { path = "crates/usbpeek", version = "0.1.1" }
+usbpeek_decode = { path = "crates/usbpeek_decode", version = "0.1.1" }
+usbpeek_root = { path = "crates/usbpeek_root", version = "0.1.1" }
 usbpeek_testkit = { path = "crates/usbpeek_testkit" }
-usbpeek_types = { path = "crates/usbpeek_types", version = "0.1.0" }
+usbpeek_types = { path = "crates/usbpeek_types", version = "0.1.1" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
